@@ -192,6 +192,10 @@ eval-external: cli fetch-kazrag
 eval-snowball: cli fetch-snowball fetch-kazrag
     python3 snowball/eval_snowball.py --kazrag "{{ kazrag_dir }}"
 
+# List the words snowball/kazakh.sbl gets wrong, judged by the Apertium grammar and the UD treebank
+audit-snowball: fetch-snowball
+    python3 snowball/audit_stems.py report
+
 # Compare stemmers on KazQAD passage retrieval (pinned commit, judgments independent of this project)
 eval-kazqad: cli
     uv run --no-project --with numpy --with scipy python eval/run_kazqad.py --out eval/results/kazqad.json
