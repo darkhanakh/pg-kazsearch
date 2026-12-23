@@ -321,6 +321,26 @@ CREATE INDEX ON articles USING bm25 ((title || E'\n' || body))
 
 [`examples/hybrid-search.sql`](examples/hybrid-search.sql) has the full schema and the one-statement RRF query. `just hybrid-up` starts PostgreSQL 18 with all three extensions on port 55439.
 
+### Tune b when passages have uneven lengths
+
+BM25 divides a score by the length of the document, and `b` sets how strongly. pg_textsearch uses `b` = 0.75 by default. The KazQAD passages are very uneven: the median is 25 words without stopwords, and a passage that answers a test question has a median of 115. With `b` = 0.75 the top 10 fills with short fragments (median 36 words). `just eval-ranking` changes only `b` (k1=1.2) and writes `eval/results/kazqad_ranking.json`:
+
+| KazQAD split | Stemmer | nDCG@10, b=0.75 | nDCG@10, b=0.3 | Difference (95% CI) |
+| --- | --- | --- | --- | --- |
+| test (n=1,929) | no stemming | 0.143 | 0.233 | +0.090 [+0.081, +0.099] |
+| test (n=1,929) | pg_kazsearch | 0.209 | 0.302 | +0.093 [+0.085, +0.103] |
+| validation (n=548) | no stemming | 0.148 | 0.238 | +0.090 [+0.074, +0.106] |
+| validation (n=548) | pg_kazsearch | 0.209 | 0.315 | +0.106 [+0.089, +0.124] |
+
+On the news articles, which have a median of 162 words, the same change shows no measurable effect: −0.007 [−0.021, +0.005] Recall@10 and +0.006 [−0.025, +0.038] MRR@10 on `gold_v2`. So set `b` when you split documents into passages, and keep the default for whole articles:
+
+```sql
+CREATE INDEX ON passages USING bm25 (text)
+    WITH (text_config = 'public.kazakh_cfg', b = 0.3);
+```
+
+Values below 0.3 score slightly higher on KazQAD (0.316 at `b` = 0.1 on the test split). They almost switch length normalisation off, so check them on your own data first.
+
 ### Kaz-RAG, a second independent benchmark
 
 [Kaz-RAG-search-benchmark](https://github.com/Tim2190/Kaz-RAG-search-benchmark) is a Kazakh retrieval benchmark by another author, with 300 queries over 8,370 Kazakh Wikipedia passages in three categories. `just eval-external` runs pg_kazsearch through the benchmark's own tokenizer, BM25 (k1=1.5, b=0.75), metrics, and bootstrap at commit `08bc105`, changing only the stemmer. The no-stemming run and the run with the benchmark's own stemmer reproduce its published nDCG@10 to the last digit (0.690 and 0.754), which is the check that the harness is theirs and not ours.
@@ -632,6 +652,7 @@ To reproduce the benchmarks, link or scrape the corpus into `data/corpus/article
 | `just es-load-corpus && just es-eval` | `eval/results/report_es.json` |
 | `just eval-snowball` | `eval/results/snowball.json` |
 | `just eval-prior` | `eval/results/prior_stemmers.json` |
+| `just eval-ranking` | `eval/results/kazqad_ranking.json` |
 | `python3 scripts/gen_readme_charts.py` | the PNG files in `docs/img/` |
 
 `just eval-kazqad`, `just eval-prior`, `just eval-external`, and `just eval-snowball` fetch what they need into `.cache/` on the first run. The KazQAD files are pinned by SHA-256, the Kaz-RAG checkout at commit `08bc105`, and the Snowball compiler at commit `6389c79`. `just eval-kazqad` needs `uv` and about 4 GB of memory.
