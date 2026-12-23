@@ -196,6 +196,11 @@ eval-snowball: cli fetch-snowball fetch-kazrag
 eval-kazqad: cli
     uv run --no-project --with numpy --with scipy python eval/run_kazqad.py --out eval/results/kazqad.json
 
+# Compare with the earlier Kazakh stemmers on KazQAD (downloads them at pinned commits)
+eval-prior: cli
+    uv run --no-project --python 3.12 --with numpy --with scipy --with pgserver --with psycopg2-binary \
+        python eval/compare_prior_stemmers.py
+
 # Validate the gold_v2 dataset gates
 validate-gold:
     python3 eval/validate_gold.py --gold "{{ gold_v2_q }}"

@@ -1,0 +1,215 @@
+{
+  "parameters": "k1=0.9,b=0.4",
+  "sources": {
+    "Stemmer.php": [
+      "https://raw.githubusercontent.com/iborodikhin/stemmer-kaz/70a123381bd1ddc04bb283cf0e6f1f927af50cb6/src/Stemmer.php",
+      "713ee07d6a18512f7744ea17723cfb0d30eaab60ba8e7da2b6c7106ba95570ec"
+    ],
+    "KazakhStemmerTokenFilter.java": [
+      "https://raw.githubusercontent.com/gm-soft/Kazakh-Stemmer-Elasticsearch-Plugin/cd32dc031013ab9554e720d8875e1df16eae7e5c/src/main/java/org/elasticsearch/plugin/KazakhStemmerTokenFilter.java",
+      "c88159428d16863892c1ebcd8ee6662d31c1c604fbe14ff38168d6732666fb1b"
+    ],
+    "kk_KZ.aff": [
+      "https://raw.githubusercontent.com/taem/hunspell-kk/86f6eeaa0aea4b41044a191ee5ae6311770d9adb/kk_KZ.aff",
+      "254293c1c6ae893b87ec5c1fea3b72f696fe7821a3d87740ebad86b780d6e33a"
+    ],
+    "kk_KZ.dic": [
+      "https://raw.githubusercontent.com/taem/hunspell-kk/86f6eeaa0aea4b41044a191ee5ae6311770d9adb/kk_KZ.dic",
+      "80090f69c0d098425020ab378084d05ec7a4a90155750faf73742cdde7088012"
+    ]
+  },
+  "hunspell_known_share_of_vocabulary": 0.08627053757995069,
+  "splits": {
+    "test": {
+      "questions": 1929,
+      "metrics": {
+        "no stemming": {
+          "ndcg@10": 0.21912728833107584,
+          "mrr@10": 0.20869066133451825,
+          "recall@10": 0.3174356315880421,
+          "recall@100": 0.544409884223259
+        },
+        "Hunspell in PostgreSQL": {
+          "ndcg@10": 0.24157417474203027,
+          "mrr@10": 0.2266047874134966,
+          "recall@10": 0.35838949369275963,
+          "recall@100": 0.613184724382236
+        },
+        "PHP stemmer, 2015": {
+          "ndcg@10": 0.26036360995574787,
+          "mrr@10": 0.24226406477572882,
+          "recall@10": 0.383618455158113,
+          "recall@100": 0.6219975807845171
+        },
+        "Elasticsearch plugin, 2018": {
+          "ndcg@10": 0.2729857901674394,
+          "mrr@10": 0.2584723970804842,
+          "recall@10": 0.3974425436322792,
+          "recall@100": 0.6570762052877138
+        },
+        "Hunspell, every lexeme indexed": {
+          "ndcg@10": 0.2058514171025405,
+          "mrr@10": 0.19360162762184535,
+          "recall@10": 0.30430274753758424,
+          "recall@100": 0.5200881285640228
+        },
+        "Snowball kazakh.sbl": {
+          "ndcg@10": 0.2897688923560379,
+          "mrr@10": 0.27375871205575714,
+          "recall@10": 0.41817867634352857,
+          "recall@100": 0.7019180922757906
+        },
+        "pg_kazsearch": {
+          "ndcg@10": 0.28770568499062527,
+          "mrr@10": 0.26942099286578297,
+          "recall@10": 0.41977708657335405,
+          "recall@100": 0.6963884568861242
+        }
+      },
+      "ndcg@10_difference": {
+        "Snowball kazakh.sbl - Hunspell in PostgreSQL": {
+          "delta": 0.048194717614007704,
+          "ci95": [
+            0.037809206469160556,
+            0.0589383742808146
+          ]
+        },
+        "Snowball kazakh.sbl - PHP stemmer, 2015": {
+          "delta": 0.029405282400290115,
+          "ci95": [
+            0.018456496804580797,
+            0.04038088461758774
+          ]
+        },
+        "Snowball kazakh.sbl - Elasticsearch plugin, 2018": {
+          "delta": 0.016783102188598548,
+          "ci95": [
+            0.00714263443569101,
+            0.026188571314506897
+          ]
+        },
+        "pg_kazsearch - Hunspell in PostgreSQL": {
+          "delta": 0.04613151024859501,
+          "ci95": [
+            0.034986257007625234,
+            0.057443912318398224
+          ]
+        },
+        "pg_kazsearch - PHP stemmer, 2015": {
+          "delta": 0.027342075034877428,
+          "ci95": [
+            0.0167358188279894,
+            0.038127929092558514
+          ]
+        },
+        "pg_kazsearch - Elasticsearch plugin, 2018": {
+          "delta": 0.014719894823185867,
+          "ci95": [
+            0.005313948438139604,
+            0.024020763547813663
+          ]
+        }
+      }
+    },
+    "validation": {
+      "questions": 548,
+      "metrics": {
+        "no stemming": {
+          "ndcg@10": 0.2295497900653594,
+          "mrr@10": 0.22024895724713245,
+          "recall@10": 0.3217761557177615,
+          "recall@100": 0.5684306569343066
+        },
+        "Hunspell in PostgreSQL": {
+          "ndcg@10": 0.24680182933826497,
+          "mrr@10": 0.23385253736531111,
+          "recall@10": 0.3591849148418491,
+          "recall@100": 0.6104014598540146
+        },
+        "PHP stemmer, 2015": {
+          "ndcg@10": 0.2587690018419508,
+          "mrr@10": 0.2418411829451975,
+          "recall@10": 0.3731751824817518,
+          "recall@100": 0.6365571776155717
+        },
+        "Elasticsearch plugin, 2018": {
+          "ndcg@10": 0.2635306236287747,
+          "mrr@10": 0.24411786003939284,
+          "recall@10": 0.38686131386861317,
+          "recall@100": 0.6700121654501215
+        },
+        "Hunspell, every lexeme indexed": {
+          "ndcg@10": 0.2074653026658902,
+          "mrr@10": 0.20140192329973353,
+          "recall@10": 0.2968369829683698,
+          "recall@100": 0.5015206812652068
+        },
+        "Snowball kazakh.sbl": {
+          "ndcg@10": 0.29735667616348777,
+          "mrr@10": 0.28200816823079594,
+          "recall@10": 0.4197080291970803,
+          "recall@100": 0.7168491484184915
+        },
+        "pg_kazsearch": {
+          "ndcg@10": 0.29847517109744437,
+          "mrr@10": 0.2755293419070791,
+          "recall@10": 0.43856447688564476,
+          "recall@100": 0.7025547445255474
+        }
+      },
+      "ndcg@10_difference": {
+        "Snowball kazakh.sbl - Hunspell in PostgreSQL": {
+          "delta": 0.05055484682522277,
+          "ci95": [
+            0.03148029619898875,
+            0.07007453563644839
+          ]
+        },
+        "Snowball kazakh.sbl - PHP stemmer, 2015": {
+          "delta": 0.03858767432153693,
+          "ci95": [
+            0.018076103261214282,
+            0.05950470288830925
+          ]
+        },
+        "Snowball kazakh.sbl - Elasticsearch plugin, 2018": {
+          "delta": 0.03382605253471303,
+          "ci95": [
+            0.01599263951453485,
+            0.05209976171016708
+          ]
+        },
+        "pg_kazsearch - Hunspell in PostgreSQL": {
+          "delta": 0.051673341759179404,
+          "ci95": [
+            0.03335505003695004,
+            0.07008982410524973
+          ]
+        },
+        "pg_kazsearch - PHP stemmer, 2015": {
+          "delta": 0.03970616925549354,
+          "ci95": [
+            0.019741485804402714,
+            0.059667858163120834
+          ]
+        },
+        "pg_kazsearch - Elasticsearch plugin, 2018": {
+          "delta": 0.034944547468669665,
+          "ci95": [
+            0.017150452320767468,
+            0.05315001746049676
+          ]
+        }
+      }
+    }
+  },
+  "index_terms": {
+    "no stemming": 1239983,
+    "Hunspell in PostgreSQL": 1164384,
+    "PHP stemmer, 2015": 792381,
+    "Elasticsearch plugin, 2018": 729151,
+    "Hunspell, every lexeme indexed": 1168414,
+    "Snowball kazakh.sbl": 861781,
+    "pg_kazsearch": 802800
+  }
+}
