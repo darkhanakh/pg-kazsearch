@@ -220,6 +220,22 @@ The judgments are sparse. Between 4.6% and 6.0% of the passages in any system's 
 
 The per-question disagreements have a visible mechanism. The JSON keeps the six questions each way where the two stemmers disagree most. Among the questions where Snowball scores higher, the lexicon engine kept a query word whole because the word is itself a dictionary entry (`қуатты`, where the passage has `қуаты`) or cut too deep (`Көккесене` to `көк`, `деген` to `де`). Among the questions where the engine scores higher, Snowball left a word unstemmed (`ілімнің`) or cut it to the wrong stem (`қайғының` to `қайық`).
 
+### Against the earlier Kazakh stemmers
+
+pg_kazsearch is not the first Kazakh stemmer. `just eval-prior` (`eval/compare_prior_stemmers.py`) runs three earlier open-source options on the same questions, with the same tokenizer, stopwords, and BM25 parameters as above, and writes `eval/results/prior_stemmers.json`:
+
+| BM25 on the KazQAD test split (n=1,929) | nDCG@10 | Recall@10 | pg_kazsearch is ahead by (nDCG@10) |
+| --- | --- | --- | --- |
+| no stemming | 0.219 | 0.317 | |
+| [hunspell-kk](https://github.com/taem/hunspell-kk) in PostgreSQL | 0.242 | 0.358 | +0.046 [+0.035, +0.057] |
+| [stemmer-kaz](https://github.com/iborodikhin/stemmer-kaz) (PHP, 2015) | 0.260 | 0.384 | +0.027 [+0.017, +0.038] |
+| [Kazakh-Stemmer-Elasticsearch-Plugin](https://github.com/gm-soft/Kazakh-Stemmer-Elasticsearch-Plugin) (2018) | 0.273 | 0.397 | +0.015 [+0.005, +0.024] |
+| pg_kazsearch | 0.288 | 0.420 | |
+
+The PHP and Elasticsearch stemmers remove endings from a fixed list and do not check vowel harmony. The script applies their lists with a Python port that passes the test cases of both projects. Both lists spell some endings with Latin `i` and `c`, and the script corrects those letters so that the endings can match.
+
+Hunspell runs inside a temporary PostgreSQL with the `ispell` template, the setup [suggested on the PostgreSQL mailing list in 2015](https://www.postgresql.org/message-id/5628BCF7.7010009%40postgrespro.ru). It knows 8.6% of the distinct words in this collection and leaves the rest whole. For some words PostgreSQL returns several lexemes (`адам` gives `ада` and `адам`). The table keeps the shortest one. Indexing all of them scores 0.206.
+
 ### Relaxing AND to OR when the strict list is short
 
 `websearch_to_tsquery` joins terms with AND, so one term that matches nowhere empties the result. This table is measured on `gold_v2` with one index and `ts_rank_cd`, changing only how the tsquery is built (`python3 eval/measure_query_strategies.py`, `eval/results/query_strategies.json`). The file holds a marginal 95% interval per strategy and no paired interval between strategies, so the table reports the values and no difference between them:
@@ -615,9 +631,10 @@ To reproduce the benchmarks, link or scrape the corpus into `data/corpus/article
 | `python3 eval/measure_stem_coverage.py` | `eval/results/stem_coverage.json` |
 | `just es-load-corpus && just es-eval` | `eval/results/report_es.json` |
 | `just eval-snowball` | `eval/results/snowball.json` |
+| `just eval-prior` | `eval/results/prior_stemmers.json` |
 | `python3 scripts/gen_readme_charts.py` | the PNG files in `docs/img/` |
 
-`just eval-kazqad`, `just eval-external`, and `just eval-snowball` fetch what they need into `.cache/` on the first run. The KazQAD files are pinned by SHA-256, the Kaz-RAG checkout at commit `08bc105`, and the Snowball compiler at commit `6389c79`. `just eval-kazqad` needs `uv` and about 4 GB of memory.
+`just eval-kazqad`, `just eval-prior`, `just eval-external`, and `just eval-snowball` fetch what they need into `.cache/` on the first run. The KazQAD files are pinned by SHA-256, the Kaz-RAG checkout at commit `08bc105`, and the Snowball compiler at commit `6389c79`. `just eval-kazqad` needs `uv` and about 4 GB of memory.
 
 ### Contributing
 
