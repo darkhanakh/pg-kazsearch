@@ -149,7 +149,7 @@ jobs:
         # One zip per supported ES version: classic plugins install only on
         # the exact version stamped in plugin-descriptor.properties. Latest
         # patch of each supported minor, plus 8.17.0 (our docker/dev pin).
-        es: ["8.17.0", "8.17.10", "8.18.8", "8.19.18"]
+        es: ["8.17.0", "8.17.10", "8.18.8", "8.19.27"]
     steps:
       - uses: actions/checkout@v4
 
@@ -261,7 +261,8 @@ jobs:
 
   pgxn:
     name: Publish to PGXN
-    needs: build-deb
+    # Last, because a version on PGXN cannot be replaced.
+    needs: [release, docker]
     runs-on: ubuntu-latest
     container: pgxn/pgxn-tools
     env:

@@ -1,0 +1,9 @@
+-- Upgrade pg_kazsearch 2.3.0 -> 2.4.0
+--
+-- No SQL-object changes in this release.  The stemmer fixes and the new
+-- keyboard option are inside the shared library.
+--
+-- IMPORTANT: stemmer output changed for about 2% of the words in running text.
+-- Rebuild stored tsvector columns after upgrading (see the "Upgrading" section
+-- of the README), otherwise document-side and query-side stems no longer match
+-- for those words.
