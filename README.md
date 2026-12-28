@@ -344,7 +344,7 @@ Values below 0.3 score slightly higher on KazQAD (0.316 at `b` = 0.1 on the test
 
 ### Re-rank the top results with a cross-encoder
 
-A cross-encoder reads the question and one passage together and scores how well they match. It is too slow for a whole collection, so BM25 finds 50 candidates and the model reorders them. This is the largest gain measured in this file. `just eval-ranking` runs [BAAI/bge-reranker-v2-m3](https://huggingface.co/BAAI/bge-reranker-v2-m3), without any training on Kazakh data, on the KazQAD test split (n=1,929, k1=0.9, b=0.4):
+A cross-encoder reads the question and one passage together and scores how well they match. It is too slow for a whole collection, so BM25 finds 50 candidates and the model reorders them. This is the largest gain measured in this file. `just eval-ranking` runs [BAAI/bge-reranker-v2-m3](https://huggingface.co/BAAI/bge-reranker-v2-m3), a multilingual model that we did not fine-tune, on the KazQAD test split (n=1,929, k1=0.9, b=0.4):
 
 | Stemmer | nDCG@10, BM25 | nDCG@10, re-ranked | Difference (95% CI) | Questions with a relevant passage in the top 50 |
 | --- | --- | --- | --- | --- |
