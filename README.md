@@ -42,6 +42,7 @@ SELECT ts_lexize('pg_kazsearch_dict', 'алмаларымыздағы');
 - `elastic/`, the Elasticsearch analysis plugin. The Java side is a Lucene `TokenFilter` that calls the Rust library over JNI.
 - `cli/`, the `kazsearch` command for stemming, tracing a parse, and benchmarking without a database.
 - `snowball/kazakh.sbl`, a dictionary-free Kazakh algorithm in the Snowball language, for engines that cannot load a native library.
+- `examples/rerank.py`, BM25 in PostgreSQL followed by a cross-encoder.
 - `examples/hybrid-search.sql`, BM25 with [pg_textsearch](https://github.com/timescale/pg_textsearch) and dense vectors with [pgvector](https://github.com/pgvector/pgvector) fused in one SQL statement.
 - `eval/`, the corpus loader, the human-judged query sets, the KazQAD and Kaz-RAG harnesses, and the scripts that produce every number and chart in this file.
 
@@ -340,6 +341,19 @@ CREATE INDEX ON passages USING bm25 (text)
 ```
 
 Values below 0.3 score slightly higher on KazQAD (0.316 at `b` = 0.1 on the test split). They almost switch length normalisation off, so check them on your own data first.
+
+### Re-rank the top results with a cross-encoder
+
+A cross-encoder reads the question and one passage together and scores how well they match. It is too slow for a whole collection, so BM25 finds 50 candidates and the model reorders them. This is the largest gain measured in this file. `just eval-ranking` runs [BAAI/bge-reranker-v2-m3](https://huggingface.co/BAAI/bge-reranker-v2-m3), without any training on Kazakh data, on the KazQAD test split (n=1,929, k1=0.9, b=0.4):
+
+| Stemmer | nDCG@10, BM25 | nDCG@10, re-ranked | Difference (95% CI) | Questions with a relevant passage in the top 50 |
+| --- | --- | --- | --- | --- |
+| no stemming | 0.219 | 0.363 | +0.144 [+0.131, +0.156] | 55% |
+| pg_kazsearch | 0.288 | 0.445 | +0.157 [+0.144, +0.171] | 70% |
+
+Stemming still matters after re-ranking, by +0.082 [+0.069, +0.096] nDCG@10, because the model can only reorder what BM25 finds.
+
+Scoring 50 passages took about 1.5 seconds per question on an Apple M4 Pro. [`examples/rerank.py`](examples/rerank.py) does the two steps against the `docs` table from the hybrid example.
 
 ### Kaz-RAG, a second independent benchmark
 
