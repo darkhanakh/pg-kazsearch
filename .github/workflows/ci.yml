@@ -11,13 +11,13 @@ env:
 
 jobs:
   core:
-    name: Core tests + parity
+    name: Core tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - name: Run core tests (includes 5k C-parity gate)
+      - name: Run core tests
         run: cargo test -p kazsearch-core --release
       - name: Build CLI
         run: cargo build -p kazsearch-cli --release
@@ -81,6 +81,35 @@ jobs:
               'numeric tokens are dropped';
           END $$;
           SQL
+      - name: ALTER EXTENSION UPDATE from the last release
+        if: matrix.pg != 19 # v2.3.0 has no package for PostgreSQL 19
+        env:
+          FROM_VERSION: "2.3.0"
+        run: |
+          # Only the old install script is needed. After a package upgrade the
+          # new library also serves the objects that the old script created.
+          curl -fsSL -o old.deb "https://github.com/darkhanakh/pg-kazsearch/releases/download/v${FROM_VERSION}/postgresql-${{ matrix.pg }}-pg-kazsearch_${FROM_VERSION}_amd64.deb"
+          dpkg-deb -x old.deb old
+          sharedir=$(/usr/lib/postgresql/${{ matrix.pg }}/bin/pg_config --sharedir)
+          sudo cp "old${sharedir}/extension/pg_kazsearch--${FROM_VERSION}.sql" "$sharedir/extension/"
+          port=$(pg_lsclusters -h | awk -v v="${{ matrix.pg }}" '$1 == v && $2 == "main" {print $3}')
+          run() { sudo -u postgres psql -p "$port" -v ON_ERROR_STOP=1 -At "$@"; }
+          run -c "CREATE DATABASE upgraded" -c "CREATE DATABASE fresh"
+          run -d fresh -c "CREATE EXTENSION pg_kazsearch"
+          run -d upgraded -c "CREATE EXTENSION pg_kazsearch VERSION '${FROM_VERSION}'" -c "ALTER EXTENSION pg_kazsearch UPDATE"
+          cat > check.sql <<'SQL'
+          SELECT extversion FROM pg_extension WHERE extname = 'pg_kazsearch';
+          SELECT pg_describe_object(classid, objid, 0) FROM pg_depend
+            WHERE refclassid = 'pg_extension'::regclass AND deptype = 'e'
+              AND refobjid = (SELECT oid FROM pg_extension WHERE extname = 'pg_kazsearch') ORDER BY 1;
+          SELECT proname, prosrc, probin FROM pg_proc WHERE proname LIKE '%kazsearch%' ORDER BY 1;
+          SELECT dictname, dictinitoption FROM pg_ts_dict WHERE dictname LIKE '%kaz%' ORDER BY 1;
+          SELECT to_tsvector('kazakh_cfg', 'еліміздің мектептеріміздегі 2026');
+          SQL
+          run -d fresh < check.sql > fresh.txt
+          run -d upgraded < check.sql > upgraded.txt
+          cat upgraded.txt
+          diff fresh.txt upgraded.txt
 
   es_plugin:
     name: Elasticsearch plugin
