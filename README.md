@@ -42,6 +42,7 @@ SELECT ts_lexize('pg_kazsearch_dict', 'алмаларымыздағы');
 - `elastic/`, the Elasticsearch analysis plugin. The Java side is a Lucene `TokenFilter` that calls the Rust library over JNI.
 - `cli/`, the `kazsearch` command for stemming, tracing a parse, and benchmarking without a database.
 - `snowball/kazakh.sbl`, a dictionary-free Kazakh algorithm in the Snowball language, for engines that cannot load a native library.
+- `examples/rerank.py`, BM25 in PostgreSQL followed by a cross-encoder.
 - `examples/hybrid-search.sql`, BM25 with [pg_textsearch](https://github.com/timescale/pg_textsearch) and dense vectors with [pgvector](https://github.com/pgvector/pgvector) fused in one SQL statement.
 - `eval/`, the corpus loader, the human-judged query sets, the KazQAD and Kaz-RAG harnesses, and the scripts that produce every number and chart in this file.
 
@@ -320,6 +321,39 @@ CREATE INDEX ON articles USING bm25 ((title || E'\n' || body))
 ```
 
 [`examples/hybrid-search.sql`](examples/hybrid-search.sql) has the full schema and the one-statement RRF query. `just hybrid-up` starts PostgreSQL 18 with all three extensions on port 55439.
+
+### Tune b when passages have uneven lengths
+
+BM25 divides a score by the length of the document, and `b` sets how strongly. pg_textsearch uses `b` = 0.75 by default. The KazQAD passages are very uneven: the median is 25 words without stopwords, and a passage that answers a test question has a median of 115. With `b` = 0.75 the top 10 fills with short fragments (median 36 words). `just eval-ranking` changes only `b` (k1=1.2) and writes `eval/results/kazqad_ranking.json`:
+
+| KazQAD split | Stemmer | nDCG@10, b=0.75 | nDCG@10, b=0.3 | Difference (95% CI) |
+| --- | --- | --- | --- | --- |
+| test (n=1,929) | no stemming | 0.143 | 0.233 | +0.090 [+0.081, +0.099] |
+| test (n=1,929) | pg_kazsearch | 0.209 | 0.302 | +0.093 [+0.085, +0.103] |
+| validation (n=548) | no stemming | 0.148 | 0.238 | +0.090 [+0.074, +0.106] |
+| validation (n=548) | pg_kazsearch | 0.209 | 0.315 | +0.106 [+0.089, +0.124] |
+
+On the news articles, which have a median of 162 words, the same change shows no measurable effect: −0.007 [−0.021, +0.005] Recall@10 and +0.006 [−0.025, +0.038] MRR@10 on `gold_v2`. So set `b` when you split documents into passages, and keep the default for whole articles:
+
+```sql
+CREATE INDEX ON passages USING bm25 (text)
+    WITH (text_config = 'public.kazakh_cfg', b = 0.3);
+```
+
+Values below 0.3 score slightly higher on KazQAD (0.316 at `b` = 0.1 on the test split). They almost switch length normalisation off, so check them on your own data first.
+
+### Re-rank the top results with a cross-encoder
+
+A cross-encoder reads the question and one passage together and scores how well they match. It is too slow for a whole collection, so BM25 finds 50 candidates and the model reorders them. This is the largest gain measured in this file. `just eval-ranking` runs [BAAI/bge-reranker-v2-m3](https://huggingface.co/BAAI/bge-reranker-v2-m3), a multilingual model that we did not fine-tune, on the KazQAD test split (n=1,929, k1=0.9, b=0.4):
+
+| Stemmer | nDCG@10, BM25 | nDCG@10, re-ranked | Difference (95% CI) | Questions with a relevant passage in the top 50 |
+| --- | --- | --- | --- | --- |
+| no stemming | 0.219 | 0.363 | +0.144 [+0.131, +0.156] | 55% |
+| pg_kazsearch | 0.288 | 0.445 | +0.157 [+0.144, +0.171] | 70% |
+
+Stemming still matters after re-ranking, by +0.082 [+0.069, +0.096] nDCG@10, because the model can only reorder what BM25 finds.
+
+Scoring 50 passages took about 1.5 seconds per question on an Apple M4 Pro. [`examples/rerank.py`](examples/rerank.py) does the two steps against the `docs` table from the hybrid example.
 
 ### Kaz-RAG, a second independent benchmark
 
@@ -632,6 +666,7 @@ To reproduce the benchmarks, link or scrape the corpus into `data/corpus/article
 | `just es-load-corpus && just es-eval` | `eval/results/report_es.json` |
 | `just eval-snowball` | `eval/results/snowball.json` |
 | `just eval-prior` | `eval/results/prior_stemmers.json` |
+| `just eval-ranking` | `eval/results/kazqad_ranking.json` |
 | `python3 scripts/gen_readme_charts.py` | the PNG files in `docs/img/` |
 
 `just eval-kazqad`, `just eval-prior`, `just eval-external`, and `just eval-snowball` fetch what they need into `.cache/` on the first run. The KazQAD files are pinned by SHA-256, the Kaz-RAG checkout at commit `08bc105`, and the Snowball compiler at commit `6389c79`. `just eval-kazqad` needs `uv` and about 4 GB of memory.

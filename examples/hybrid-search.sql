@@ -21,6 +21,8 @@ CREATE TABLE IF NOT EXISTS docs (
 -- 2. Indexes. Create them after bulk loading.
 -- The text search config must be schema-qualified: pg_textsearch does not
 -- resolve 'kazakh_cfg' through search_path.
+-- If you index passages of very different lengths, add b = 0.3.  The default,
+-- 0.75, ranks very short passages too high (see "Tune b" in the README).
 CREATE INDEX IF NOT EXISTS docs_bm25_idx ON docs
     USING bm25 (doc) WITH (text_config = 'public.kazakh_cfg');
 CREATE INDEX IF NOT EXISTS docs_hnsw_idx ON docs

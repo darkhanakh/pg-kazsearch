@@ -201,6 +201,11 @@ eval-prior: cli
     uv run --no-project --python 3.12 --with numpy --with scipy --with pgserver --with psycopg2-binary \
         python eval/compare_prior_stemmers.py
 
+# Measure BM25 length normalisation and cross-encoder re-ranking on KazQAD (downloads a 2 GB model)
+eval-ranking: cli
+    uv run --no-project --python 3.12 --with numpy --with scipy --with torch --with transformers --with sentencepiece \
+        python eval/run_kazqad_ranking.py
+
 # Validate the gold_v2 dataset gates
 validate-gold:
     python3 eval/validate_gold.py --gold "{{ gold_v2_q }}"
