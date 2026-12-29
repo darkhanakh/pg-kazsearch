@@ -41,9 +41,9 @@ jobs:
   build-deb:
     name: .deb / PG ${{ matrix.pg }}
     needs: test
-    # Not ubuntu-latest: a library built on a newer Ubuntu can need a newer glibc
-    # than the Debian release under the official postgres images has.
-    runs-on: ubuntu-24.04
+    # The oldest runner, because the library needs at least the glibc it was built
+    # with.  Built on 24.04 it does not load on Debian 12 or Ubuntu 22.04.
+    runs-on: ubuntu-22.04
     env:
       # `which pg_config` can belong to another major that the runner has installed.
       PG_CONFIG: /usr/lib/postgresql/${{ matrix.pg }}/bin/pg_config
@@ -107,16 +107,20 @@ jobs:
           dpkg-deb --build --root-owner-group ${PKG_DIR}
           echo "DEB_FILE=${PKG_DIR}.deb" >> $GITHUB_ENV
 
-      - name: Install the .deb in the official postgres image
+      - name: Install the .deb in the official postgres images
         run: |
-          docker run -d --name check -e POSTGRES_PASSWORD=check -v "$PWD/$DEB_FILE:/tmp/ext.deb:ro" postgres:${{ matrix.pg }}
-          docker exec check dpkg -i /tmp/ext.deb
-          # The image starts a temporary server first, which does not listen on TCP.
-          for _ in $(seq 60); do docker exec check pg_isready -q -h 127.0.0.1 && break; sleep 1; done
-          docker exec check psql -U postgres -v ON_ERROR_STOP=1 -c "CREATE EXTENSION pg_kazsearch"
-          got=$(docker exec check psql -U postgres -At -c "SELECT ts_lexize('pg_kazsearch_dict', 'мектептеріміздегі')")
-          echo "$got"
-          [ "$got" = "{мектеп}" ] || { echo "::error::the packaged stemmer returned $got"; exit 1; }
+          for image in postgres:${{ matrix.pg }} postgres:${{ matrix.pg }}-bookworm; do
+            echo "== $image"
+            docker rm -f check >/dev/null 2>&1 || true
+            docker run -d --name check -e POSTGRES_PASSWORD=check -v "$PWD/$DEB_FILE:/tmp/ext.deb:ro" $image
+            docker exec check dpkg -i /tmp/ext.deb
+            # The image starts a temporary server first, which does not listen on TCP.
+            for _ in $(seq 60); do docker exec check pg_isready -q -h 127.0.0.1 && break; sleep 1; done
+            docker exec check psql -U postgres -v ON_ERROR_STOP=1 -c "CREATE EXTENSION pg_kazsearch"
+            got=$(docker exec check psql -U postgres -At -c "SELECT ts_lexize('pg_kazsearch_dict', 'мектептеріміздегі')")
+            echo "$got"
+            [ "$got" = "{мектеп}" ] || { echo "::error::the packaged stemmer returned $got on $image"; exit 1; }
+          done
 
       - uses: actions/upload-artifact@v4
         with:
