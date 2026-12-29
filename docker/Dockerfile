@@ -37,12 +37,11 @@ COPY cli/Cargo.toml cli/Cargo.toml
 COPY elastic/Cargo.toml elastic/Cargo.toml
 
 # 2) Stub sources so cargo can resolve the workspace and fetch deps
-RUN mkdir -p core/src pg_ext/src/bin cli/src elastic/src \
+RUN mkdir -p core/src pg_ext/src cli/src elastic/src \
     && echo 'pub fn _stub() {}' > core/src/lib.rs \
     && echo '' > pg_ext/src/lib.rs \
     && echo 'fn main() {}' > cli/src/main.rs \
-    && echo '' > elastic/src/lib.rs \
-    && echo '::pgrx::pgrx_embed!();' > pg_ext/src/bin/pgrx_embed.rs
+    && echo '' > elastic/src/lib.rs
 
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \

@@ -1,0 +1,27 @@
+# Changelog
+
+Releases before 2.4.0 are described on [GitHub Releases](https://github.com/darkhanakh/pg-kazsearch/releases).
+
+## 2.4.0
+
+**Reindex after upgrading.** About 2% of the words in running text get a different stem. Until you rebuild your `tsvector` columns, searches can miss documents that contain those words. The README section "Upgrading" has the commands.
+
+### Added
+
+- PostgreSQL 19 support, by Feng Ruohang (#21).
+- `keyboard = restore`, for Kazakh typed on a Russian keyboard: `онимдери` finds `өнім`. It is off by default and works in PostgreSQL, Elasticsearch, and the command line (#6).
+- `examples/hybrid-search.sql`, BM25 and vector search in one query (#5).
+- `examples/rerank.py`, BM25 followed by a cross-encoder. On KazQAD this raises nDCG@10 from 0.288 to 0.445 (#23).
+
+### Fixed
+
+- Common words no longer get a made-up or unrelated stem: `еліміздің` gives `ел` instead of `еле`, `негізінде` gives `негіз` instead of `негііз`, and `берілді` gives `бер` instead of `бері` (#8, #10).
+- Images built from `docker/Dockerfile` include the verb list `kaz_stems.dict.verbs`. The published images already had it (#7).
+
+These fixes make stems correct, but they do not measurably change search scores. On the KazQAD test questions the difference from 2.3.0 is −0.0006 nDCG@10 (95% CI −0.0036 to +0.0025).
+
+### Changed
+
+- Building from source needs `cargo-pgrx` 0.20.1 and Rust 1.99.1 or newer. PostgreSQL 14 can no longer be built.
+- The Elasticsearch 8.19 plugin is built for 8.19.27 instead of 8.19.18. A plugin loads only on its exact version, so upgrade Elasticsearch first or build the ZIP for your version.
+- The documentation no longer calls this the first Kazakh stemmer. The README compares it with three earlier ones (#22).

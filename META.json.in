@@ -1,7 +1,7 @@
 {
   "name": "pg_kazsearch",
   "abstract": "Kazakh full-text search dictionary for PostgreSQL",
-  "description": "The first PostgreSQL text search extension for the Kazakh language. BFS suffix stripping with vowel harmony validation, consonant mutation repair, 21K-stem lexicon from Apertium-kaz, and stopword filtering. Built with pgrx.",
+  "description": "Text search dictionary, stemmer, stopword list and configuration for the Kazakh language. BFS suffix stripping with vowel harmony validation, consonant mutation repair, 21K-stem lexicon from Apertium-kaz, and stopword filtering. Built with pgrx.",
   "version": "@PGXN_VERSION@",
   "maintainer": "Darkhan Akhmetov <darkhanahmetov2005@gmail.com>",
   "license": "lgpl_3_0",
@@ -15,7 +15,7 @@
   "prereqs": {
     "runtime": {
       "requires": {
-        "PostgreSQL": "14.0.0"
+        "PostgreSQL": "16.0.0"
       }
     }
   },
