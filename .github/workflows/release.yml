@@ -2,6 +2,9 @@ name: Release
 on:
   push:
     tags: ['v[0-9]+.[0-9]+.[0-9]+']
+  # A pull request that changes this file builds everything and publishes nothing.
+  pull_request:
+    paths: [.github/workflows/release.yml, docker/Dockerfile.release]
 
 permissions:
   contents: write
@@ -20,8 +23,9 @@ jobs:
       - uses: actions/checkout@v4
       - name: Versions must agree (tag / Cargo.toml / build.gradle)
         run: |
-          TAG_VERSION=${GITHUB_REF_NAME#v}
           CARGO_VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          TAG_VERSION=$CARGO_VERSION
+          if [ "$GITHUB_REF_TYPE" = tag ]; then TAG_VERSION=${GITHUB_REF_NAME#v}; fi
           GRADLE_VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' elastic/java/build.gradle | head -1)
           echo "tag=$TAG_VERSION cargo=$CARGO_VERSION gradle=$GRADLE_VERSION"
           if [ "$TAG_VERSION" != "$CARGO_VERSION" ] || [ "$TAG_VERSION" != "$GRADLE_VERSION" ]; then
@@ -37,7 +41,12 @@ jobs:
   build-deb:
     name: .deb / PG ${{ matrix.pg }}
     needs: test
-    runs-on: ubuntu-latest
+    # The oldest runner, because the library needs at least the glibc it was built
+    # with.  Built on 24.04 it does not load on Debian 12 or Ubuntu 22.04.
+    runs-on: ubuntu-22.04
+    env:
+      # `which pg_config` can belong to another major that the runner has installed.
+      PG_CONFIG: /usr/lib/postgresql/${{ matrix.pg }}/bin/pg_config
     strategy:
       matrix:
         pg: [16, 17, 18, 19]
@@ -59,16 +68,16 @@ jobs:
         run: cargo install --locked cargo-pgrx --version "${{ env.PGRX_VERSION }}"
 
       - name: Init pgrx for PG ${{ matrix.pg }}
-        run: cargo pgrx init --pg${{ matrix.pg }}=$(which pg_config)
+        run: cargo pgrx init --pg${{ matrix.pg }}="$PG_CONFIG"
 
       - name: Package extension
         run: |
-          cargo pgrx package --pg-config $(which pg_config) \
+          cargo pgrx package --pg-config "$PG_CONFIG" \
             --features pg${{ matrix.pg }} --no-default-features -p pg_kazsearch
 
       - name: Build .deb
         run: |
-          VERSION=${GITHUB_REF_NAME#v}
+          VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
           PKG_NAME=postgresql-${{ matrix.pg }}-pg-kazsearch
           PKG_DIR=${PKG_NAME}_${VERSION}_amd64
           PGRX_OUT=target/release/pg_kazsearch-pg${{ matrix.pg }}
@@ -89,7 +98,7 @@ jobs:
 
           cp -a ${PGRX_OUT}/* ${PKG_DIR}/
 
-          SHAREDIR=$(pg_config --sharedir)
+          SHAREDIR=$("$PG_CONFIG" --sharedir)
           mkdir -p "${PKG_DIR}${SHAREDIR}/tsearch_data"
           cp data/tsearch_data/kaz_stems.dict "${PKG_DIR}${SHAREDIR}/tsearch_data/"
           cp data/tsearch_data/kaz_stems.dict.verbs "${PKG_DIR}${SHAREDIR}/tsearch_data/"
@@ -97,6 +106,21 @@ jobs:
 
           dpkg-deb --build --root-owner-group ${PKG_DIR}
           echo "DEB_FILE=${PKG_DIR}.deb" >> $GITHUB_ENV
+
+      - name: Install the .deb in the official postgres images
+        run: |
+          for image in postgres:${{ matrix.pg }} postgres:${{ matrix.pg }}-bookworm; do
+            echo "== $image"
+            docker rm -f check >/dev/null 2>&1 || true
+            docker run -d --name check -e POSTGRES_PASSWORD=check -v "$PWD/$DEB_FILE:/tmp/ext.deb:ro" $image
+            docker exec check dpkg -i /tmp/ext.deb
+            # The image starts a temporary server first, which does not listen on TCP.
+            for _ in $(seq 60); do docker exec check pg_isready -q -h 127.0.0.1 && break; sleep 1; done
+            docker exec check psql -U postgres -v ON_ERROR_STOP=1 -c "CREATE EXTENSION pg_kazsearch"
+            got=$(docker exec check psql -U postgres -At -c "SELECT ts_lexize('pg_kazsearch_dict', 'мектептеріміздегі')")
+            echo "$got"
+            [ "$got" = "{мектеп}" ] || { echo "::error::the packaged stemmer returned $got on $image"; exit 1; }
+          done
 
       - uses: actions/upload-artifact@v4
         with:
@@ -179,7 +203,7 @@ jobs:
       - name: Build and verify plugin ZIP
         working-directory: elastic/java
         run: |
-          VERSION=${GITHUB_REF_NAME#v}
+          VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' build.gradle | head -1)
           gradle test bundlePlugin -PesVersion=${{ matrix.es }}
           echo "=== Built artifacts ==="
           ls -la build/distributions/
@@ -202,6 +226,7 @@ jobs:
 
   release:
     name: GitHub Release
+    if: github.ref_type == 'tag'
     needs: [build-deb, bundle-es-plugin]
     runs-on: ubuntu-latest
     steps:
@@ -223,6 +248,7 @@ jobs:
 
   docker:
     name: Docker / PG ${{ matrix.pg }}
+    if: github.ref_type == 'tag'
     needs: build-deb
     runs-on: ubuntu-latest
     strategy:
@@ -261,6 +287,7 @@ jobs:
 
   pgxn:
     name: Publish to PGXN
+    if: github.ref_type == 'tag'
     # Last, because a version on PGXN cannot be replaced.
     needs: [release, docker]
     runs-on: ubuntu-latest
