@@ -46,7 +46,7 @@ SELECT ts_lexize('pg_kazsearch_dict', 'алмаларымыздағы');
 - `examples/hybrid-search.sql`, BM25 with [pg_textsearch](https://github.com/timescale/pg_textsearch) and dense vectors with [pgvector](https://github.com/pgvector/pgvector) fused in one SQL statement.
 - `eval/`, the corpus loader, the human-judged query sets, the KazQAD and Kaz-RAG harnesses, and the scripts that produce every number and chart in this file.
 
-[CHANGELOG.md](CHANGELOG.md) lists what each release changes. The numbers in this file are measured with the stemmer in v2.4.0, except where a section names another version.
+[CHANGELOG.md](CHANGELOG.md) lists what each release changes. The numbers in this file are measured with the stemmer in v2.4.0, except where a section names another version. With the default settings, v2.5.0 gives the same stems.
 
 ## Quickstart
 
@@ -513,8 +513,8 @@ With `kazsearch_stem`, all three forms return the same 156 articles. On tengrine
 Download the `.deb` for your PostgreSQL major from [GitHub Releases](https://github.com/darkhanakh/pg-kazsearch/releases) and install it:
 
 ```bash
-curl -LO https://github.com/darkhanakh/pg-kazsearch/releases/latest/download/postgresql-18-pg-kazsearch_2.4.0_amd64.deb
-sudo dpkg -i postgresql-18-pg-kazsearch_2.4.0_amd64.deb
+curl -LO https://github.com/darkhanakh/pg-kazsearch/releases/latest/download/postgresql-18-pg-kazsearch_2.5.0_amd64.deb
+sudo dpkg -i postgresql-18-pg-kazsearch_2.5.0_amd64.deb
 ```
 
 Then, in psql, `CREATE EXTENSION pg_kazsearch;`.
@@ -561,7 +561,7 @@ cp data/tsearch_data/kaz_stems.dict data/tsearch_data/kaz_stems.dict.verbs data/
 Elasticsearch loads a plugin only on the exact version it was built for, so each release ships one ZIP per supported version (`8.17.0`, `8.17.10`, `8.18.8`, `8.19.27`). Each ZIP bundles the native library for linux/amd64 and linux/aarch64 and the lexicon:
 
 ```bash
-bin/elasticsearch-plugin install https://github.com/darkhanakh/pg-kazsearch/releases/latest/download/analysis-kazsearch-2.4.0-es8.18.8.zip
+bin/elasticsearch-plugin install https://github.com/darkhanakh/pg-kazsearch/releases/latest/download/analysis-kazsearch-2.5.0-es8.18.8.zip
 ```
 
 The plugin registers the `kazsearch_stem` token filter:
@@ -604,7 +604,7 @@ For an Elasticsearch version that has no ZIP, build one. You need a Rust toolcha
 
 ```bash
 just es-native                                          # Rust cdylib into the plugin resources
-just es-build                                           # elastic/java/build/distributions/analysis-kazsearch-2.4.0.zip
+just es-build                                           # elastic/java/build/distributions/analysis-kazsearch-2.5.0.zip
 cd elastic/java && gradle bundlePlugin -PesVersion=8.18.8   # stamp a specific ES version
 ```
 

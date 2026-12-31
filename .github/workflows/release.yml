@@ -2,9 +2,10 @@ name: Release
 on:
   push:
     tags: ['v[0-9]+.[0-9]+.[0-9]+']
-  # A pull request that changes this file builds everything and publishes nothing.
+  # A pull request that changes one of these builds everything and publishes
+  # nothing.  Every release changes the version in build.gradle.
   pull_request:
-    paths: [.github/workflows/release.yml, docker/Dockerfile.release]
+    paths: [.github/workflows/release.yml, docker/Dockerfile.release, elastic/java/build.gradle]
 
 permissions:
   contents: write

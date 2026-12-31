@@ -2,18 +2,23 @@
 
 Releases before 2.4.0 are described on [GitHub Releases](https://github.com/darkhanakh/pg-kazsearch/releases).
 
-## Unreleased (2.5.0)
+## 2.5.0
 
 If you use `keyboard = restore`, reindex after upgrading. The default `keyboard = exact` gives the same stems as 2.4.0.
 
 ### Added
 
-- `kazakh_search(NULL::articles, 'query')` returns the best rows of a table for a Kazakh query, typed in Cyrillic, in Latin, or on a Russian keyboard. `kazakh_search_index` sets it up. They need PostgreSQL 17 or 18 and pg_textsearch.
-- `keyboard = restore` also covers Latin without diacritics: `mekteptin` finds `мектеп`. On the news corpus, 78.2% of words written this way get the right stem, up from 41.2%.
+- `kazakh_search(NULL::articles, 'query')` returns the best rows of a table for a Kazakh query, typed in Cyrillic, in Latin, or on a Russian keyboard. `kazakh_search_index` sets it up. They need PostgreSQL 17 or 18 and [pg_textsearch](https://github.com/timescale/pg_textsearch). On 132 human-judged news queries, Recall@10 is 0.663, against 0.547 for the query in the README quickstart (#30).
+- `keyboard = restore` also covers Latin without diacritics: `mekteptin` finds `мектеп`. On the news corpus, 78.2% of words written this way get the right stem, up from 41.2% (#29).
 
 ### Fixed
 
-- With `keyboard = restore`, a genitive typed without ң no longer turns into another word. `астананын` gives `астана` instead of `ас` ("food").
+- With `keyboard = restore`, a genitive typed without ң no longer turns into another word. `астананын` gives `астана` instead of `ас` ("food") (#29).
+- `docker/Dockerfile`, which `just up` and `just hybrid-up` use, builds again on a clean machine (#27).
+
+### Changed
+
+- The compose files publish their ports on localhost only. They use the password `postgres`, and before this they were open to the network (#27).
 
 ## 2.4.0
 
