@@ -2,6 +2,12 @@
 
 Releases before 2.4.0 are described on [GitHub Releases](https://github.com/darkhanakh/pg-kazsearch/releases).
 
+## Unreleased (2.5.0)
+
+### Added
+
+- `kazakh_search(NULL::articles, 'query')` returns the best rows of a table for a Kazakh query, typed in Cyrillic, in Latin, or on a Russian keyboard. `kazakh_search_index` sets it up. They need PostgreSQL 17 or 18 and pg_textsearch.
+
 ## 2.4.0
 
 **Reindex after upgrading.** About 2% of the words in running text get a different stem. Until you rebuild your `tsvector` columns, searches can miss documents that contain those words. The README section "Upgrading" has the commands.
