@@ -1,28 +1,34 @@
 {
- "cli": "/Users/darkhanakh/Work/personal/pg-kazsearch-wt/kbfold/target/release/kazsearch",
+ "cli": "target/release/kazsearch",
  "a_full_fold": {
   "types": 30580,
   "tokens": 389720,
   "exact_pct": 1.62,
-  "restore_pct": 74.9
+  "restore_pct": 75.18
  },
  "a_partial_fold": {
   "types": 19956,
   "tokens": 261627,
   "exact_pct": 2.08,
-  "restore_pct": 63.47
+  "restore_pct": 63.68
  },
  "a_all_tokens_full_fold": {
   "types": 45506,
   "tokens": 606176,
   "exact_pct": 36.75,
-  "restore_pct": 83.82
+  "restore_pct": 84.0
+ },
+ "a_plain_latin": {
+  "types": 36688,
+  "tokens": 527436,
+  "exact_pct": 41.19,
+  "restore_pct": 78.2
  },
  "b_natural_k_free": {
   "types": 14926,
   "tokens": 216456,
-  "changed_types": 107,
-  "changed_tokens": 255,
+  "changed_types": 108,
+  "changed_tokens": 256,
   "changed_tok_pct": 0.118,
   "examples": [
    [
@@ -534,8 +540,8 @@
    "and_zero_hit_queries": 125
   },
   "folded_query_restore": {
-   "recall@10": 0.4518,
-   "mrr@10": 0.5603,
+   "recall@10": 0.4594,
+   "mrr@10": 0.5641,
    "and_zero_hit_queries": 42
   },
   "folded_docs_proper_query_exact": {
@@ -544,8 +550,8 @@
    "and_zero_hit_queries": 117
   },
   "folded_docs_proper_query_restore": {
-   "recall@10": 0.4608,
-   "mrr@10": 0.5793,
+   "recall@10": 0.4595,
+   "mrr@10": 0.5774,
    "and_zero_hit_queries": 25
   }
  },
@@ -561,7 +567,11 @@
    ],
    [
     7,
-    "синоптиктердін"
+    "шакирттеринизге"
+   ],
+   [
+    7,
+    "касиеттеринизге"
    ],
    [
     6,
@@ -570,15 +580,11 @@
    [
     6,
     "турчинді"
-   ],
-   [
-    6,
-    "туркебайдын"
    ]
   ],
   "mean_extra_sc_calls_proper_corpus_token": 0.008,
-  "mean_extra_sc_calls_folded_corpus_token": 0.54,
-  "mean_extra_sc_calls_partial_corpus_token": 0.302
+  "mean_extra_sc_calls_folded_corpus_token": 0.625,
+  "mean_extra_sc_calls_partial_corpus_token": 0.339
  },
  "a_miss_examples": [
   [
@@ -925,13 +931,6 @@
    335
   ],
   [
-   "қаңтарда",
-   "кантарда",
-   "қаңтар",
-   "қан",
-   313
-  ],
-  [
    "департаменті",
    "департаменти",
    "департамент",
@@ -1000,13 +999,20 @@
    "ел",
    "елимиздин",
    245
+  ],
+  [
+   "әкімі",
+   "акими",
+   "әкім",
+   "акими",
+   242
   ]
  ],
  "a_miss_classes_tokens": {
-  "short_root (<=1 strong syllable, blocked by policy)": "58138 (59.4% of misses)",
-  "proper stem not in lexicon (names, OOV)": "22784 (23.3% of misses)",
-  "false_friend_gate (folded stem is a real entry)": "9856 (10.1% of misses)",
-  "other (no admissible candidate / wrong parse)": "7030 (7.2% of misses)"
+  "short_root (<=1 strong syllable, blocked by policy)": "58453 (60.4% of misses)",
+  "proper stem not in lexicon (names, OOV)": "22784 (23.6% of misses)",
+  "false_friend_gate (folded stem is a real entry)": "9646 (10.0% of misses)",
+  "other (no admissible candidate / wrong parse)": "5858 (6.1% of misses)"
  },
  "probes": {
   "мектептеримизде": [

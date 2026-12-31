@@ -251,3 +251,56 @@ fn explain_reports_why() {
     assert_eq!(fallback.outcome, Outcome::Fallback);
     assert_eq!(fallback.output(), "который");
 }
+
+/// `-нын` is not a Kazakh suffix, only `-ның` is, so the ending proves that the
+/// word was typed without ң. The exact stem is then no evidence, even when it is
+/// a dictionary word (`астананын` → `ас` "food").
+#[test]
+fn an_impossible_ending_outweighs_a_dictionary_stem() {
+    let cfg = config(KeyboardMode::Restore);
+    assert_eq!(stem("астананын", &cfg), "астана");
+    assert_eq!(stem("каланын", &cfg), "қала");
+    assert_eq!(stem("казактын", &cfg), "қазақ");
+}
+
+/// The same letters in a correct word are no proof: `казактар` is "Cossacks",
+/// and in `орманын` and `барғанын` the н belongs to the stem or to -ған.
+#[test]
+fn a_possible_ending_keeps_the_exact_stem() {
+    let exact = config(KeyboardMode::Exact);
+    let restore = config(KeyboardMode::Restore);
+    for w in ["казактар", "казактың", "орманын", "аспанын", "барғанын", "баратын", "келетін"] {
+        assert_eq!(stem(w, &restore), stem(w, &exact), "{w}");
+    }
+}
+
+/// Latin without diacritics loses the same letters as a Russian keyboard.
+#[test]
+fn plain_latin_is_restored_too() {
+    let cfg = config(KeyboardMode::Restore);
+    assert_eq!(stem("astananyn", &cfg), "астана");
+    assert_eq!(stem("astanaga", &cfg), "астана");
+    assert_eq!(stem("qalanyn", &cfg), "қала");
+    assert_eq!(stem("mekteptin", &cfg), "мектеп");
+    assert_eq!(stem("qazaqstandagy", &cfg), "қазақстан");
+    assert_eq!(stem("onimderi", &cfg), "өнім");
+}
+
+/// Someone who types ğ or ñ can type the rest, so diacritics are trusted.
+#[test]
+fn latin_with_diacritics_is_not_restored() {
+    let exact = config(KeyboardMode::Exact);
+    let restore = config(KeyboardMode::Restore);
+    for w in ["astananyñ", "qazaqstandağy", "mekteptıñ", "önımderı"] {
+        assert_eq!(stem(w, &restore), stem(w, &exact), "{w}");
+    }
+}
+
+#[test]
+fn english_words_are_not_restored() {
+    let exact = config(KeyboardMode::Exact);
+    let restore = config(KeyboardMode::Restore);
+    for w in ["docker", "solar", "university", "station", "google", "windows", "history"] {
+        assert_eq!(stem(w, &restore), stem(w, &exact), "{w}");
+    }
+}
