@@ -210,6 +210,18 @@ eval-ranking: cli
     uv run --no-project --python 3.12 --with numpy --with scipy --with torch --with transformers --with sentencepiece \
         python eval/run_kazqad_ranking.py
 
+# Load Kazakh Wikipedia for the demo (needs `just hybrid-up` and the files from `just eval-kazqad`)
+demo-load:
+    uv run --no-project --with "psycopg[binary]" python demo/load.py
+
+# Score both sides of the demo on the KazQAD test questions
+demo-score:
+    uv run --no-project --with "psycopg[binary]" --with numpy python demo/score.py --out eval/results/demo.json
+
+# Serve the demo page on http://localhost:3000
+demo:
+    cd demo/web && pnpm install && pnpm build && pnpm start
+
 # Validate the gold_v2 dataset gates
 validate-gold:
     python3 eval/validate_gold.py --gold "{{ gold_v2_q }}"
