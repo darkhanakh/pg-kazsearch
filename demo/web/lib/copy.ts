@@ -45,7 +45,7 @@ export const examples: { query: string; note: Record<Lang, string> }[] = [
     note: { kk: "екі сөз", en: "“rivers in Kazakhstan”" },
   },
   {
-    query: "казактын батырлары",
+    query: "казакстаннын калалары",
     note: { kk: "орыс пернетақтасы", en: "Russian keyboard" },
   },
   { query: "qazaq handary", note: { kk: "латын әрпі", en: "Latin script" } },
