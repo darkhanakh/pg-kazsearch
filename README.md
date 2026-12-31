@@ -78,6 +78,42 @@ LIMIT 10;
 
 The [Install](#install) section covers the `.deb` packages, the Elasticsearch plugin, and building from source.
 
+## Search a table with one function
+
+`kazakh_search` finds more than the query above and needs less SQL. It is new in 2.5.0 and works on PostgreSQL 17 and 18 with [pg_textsearch](https://github.com/timescale/pg_textsearch), an extension that adds BM25 ranking. Install pg_textsearch, add it to `shared_preload_libraries`, and restart PostgreSQL. `just hybrid-up` starts a container that has both.
+
+Create the indexes once for each table:
+
+```sql
+CREATE EXTENSION pg_kazsearch;
+CREATE EXTENSION pg_textsearch;
+SELECT kazakh_search_index('articles', body => 'body', title => 'title');
+```
+
+Then search. The function returns rows of the table, best first:
+
+```sql
+SELECT id, title FROM kazakh_search(NULL::articles, 'қазақстандағы өзендер');
+SELECT id, title FROM kazakh_search(NULL::articles, 'казакстандагы озендер');    -- Russian keyboard
+SELECT id, title FROM kazakh_search(NULL::articles, 'qazaqstandağy özender', 50); -- Latin, up to 50 rows
+```
+
+`NULL::articles` names the table and gives the result its columns. New and changed rows are found at once, because PostgreSQL maintains the indexes.
+
+- `kazakh_search_index` blocks writes to the table while it builds. It took 93 seconds for 760,000 passages. It adds two indexes and no columns, and `title` is optional.
+- Run it again to change the columns, and after an upgrade that asks you to reindex. It replaces the indexes that it created.
+- A `WHERE` clause applies after the search has picked its rows, so ask for more rows than you need when you filter.
+- Partitioned tables are not supported, and tables that inherit from the searched table are left out.
+
+The ranking is BM25 over the title and body, plus a bonus when the title and the query share words. On 132 human-judged queries over 2,999 news articles, compared with the `tsvector` query of the quickstart (`just eval-search-function`, `eval/results/kazakh_search.json`):
+
+| Recall@10 | Quickstart query | `kazakh_search` | Difference (95% CI) |
+| --- | --- | --- | --- |
+| Typed properly | 0.547 | 0.663 | +0.116 [+0.069, +0.167] |
+| Typed on a Russian keyboard | 0.028 | 0.581 | +0.553 [+0.492, +0.612] |
+
+The bonus was chosen on KazQAD questions, not on these queries. On the 1,929 KazQAD test questions over Kazakh Wikipedia, `kazakh_search` scores 0.316 nDCG@10 and takes a median of 7 ms.
+
 ## How it works
 
 ### One word through the stemmer
@@ -670,6 +706,7 @@ To reproduce the benchmarks, link or scrape the corpus into `data/corpus/article
 | `just hybrid-deps && just hybrid-up && just hybrid-eval --models bge_m3 kaz_embedder` | `eval/results/report_hybrid.json` |
 | `just eval-kazqad` | `eval/results/kazqad.json` |
 | `just eval-external` | `eval/results/external_kazrag.json` |
+| `just eval-search-function` | `eval/results/kazakh_search.json` |
 | `python3 eval/measure_keyboard_fold.py` | `eval/results/keyboard_fold.json` and `eval/gold_queries_v2.kbfold.jsonl` |
 | `python3 eval/measure_stem_coverage.py` | `eval/results/stem_coverage.json` |
 | `just es-load-corpus && just es-eval` | `eval/results/report_es.json` |

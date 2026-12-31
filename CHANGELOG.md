@@ -2,12 +2,13 @@
 
 Releases before 2.4.0 are described on [GitHub Releases](https://github.com/darkhanakh/pg-kazsearch/releases).
 
-## Unreleased
+## Unreleased (2.5.0)
 
 If you use `keyboard = restore`, reindex after upgrading. The default `keyboard = exact` gives the same stems as 2.4.0.
 
 ### Added
 
+- `kazakh_search(NULL::articles, 'query')` returns the best rows of a table for a Kazakh query, typed in Cyrillic, in Latin, or on a Russian keyboard. `kazakh_search_index` sets it up. They need PostgreSQL 17 or 18 and pg_textsearch.
 - `keyboard = restore` also covers Latin without diacritics: `mekteptin` finds `мектеп`. On the news corpus, 78.2% of words written this way get the right stem, up from 41.2%.
 
 ### Fixed

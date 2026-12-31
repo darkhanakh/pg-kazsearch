@@ -1,0 +1,56 @@
+{
+  "news": {
+    "properly": {
+      "queries": 132,
+      "quickstart": {
+        "recall@10": 0.5468,
+        "mrr@10": 0.7368,
+        "ms_p50": 0.5,
+        "ms_p95": 1.4
+      },
+      "kazakh_search": {
+        "recall@10": 0.6629,
+        "mrr@10": 0.8057,
+        "ms_p50": 11.3,
+        "ms_p95": 12.8
+      },
+      "recall_difference": {
+        "mean": 0.116,
+        "ci95": [
+          0.069,
+          0.1669
+        ]
+      }
+    },
+    "russian_keyboard": {
+      "queries": 132,
+      "quickstart": {
+        "recall@10": 0.0276,
+        "mrr@10": 0.0436,
+        "ms_p50": 0.2,
+        "ms_p95": 0.9
+      },
+      "kazakh_search": {
+        "recall@10": 0.5808,
+        "mrr@10": 0.7312,
+        "ms_p50": 11.4,
+        "ms_p95": 13.4
+      },
+      "recall_difference": {
+        "mean": 0.5532,
+        "ci95": [
+          0.4922,
+          0.6123
+        ]
+      }
+    }
+  },
+  "wiki": {
+    "rows": 759727,
+    "setup_seconds": 93,
+    "questions": 1929,
+    "ndcg@10": 0.3162,
+    "ms_p50": 7.2,
+    "ms_p95": 12.7
+  }
+}

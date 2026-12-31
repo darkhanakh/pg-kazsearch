@@ -268,3 +268,5 @@ ALTER TEXT SEARCH CONFIGURATION kazakh_cfg
     name = "kazakh_cfg_setup",
     requires = [pg_kazsearch_init, pg_kazsearch_lexize]
 );
+
+extension_sql_file!("../sql/kazakh_search.sql", name = "kazakh_search", requires = ["kazakh_cfg_setup"]);
