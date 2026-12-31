@@ -132,6 +132,10 @@ test-ext:
     just psql-exec "SELECT to_tsvector('kazakh_cfg', 'алмаларымыздағы мектептеріміздегі');"
     just psql-exec "SELECT to_tsvector('kazakh_cfg', 'almalar mektepterimizdegi');"
 
+# Test kazakh_search() in the hybrid container
+test-search:
+    docker exec -i {{ hybrid_ctr }} psql -U {{ pg_user }} -d {{ pg_db }} -v ON_ERROR_STOP=1 -At < pg_ext/tests/kazakh_search.sql
+
 # ── Benchmark ────────────────────────────────────────────────────────────
 
 # Benchmark Rust core (native)
@@ -221,6 +225,10 @@ demo-score:
 # Serve the demo page on http://localhost:3000
 demo:
     cd demo/web && pnpm install && pnpm build && pnpm start
+
+# Measure kazakh_search() on the news articles and on Kazakh Wikipedia (needs `just hybrid-up`)
+eval-search-function:
+    uv run --no-project --with "psycopg[binary]" --with numpy python eval/measure_kazakh_search.py
 
 # Validate the gold_v2 dataset gates
 validate-gold:

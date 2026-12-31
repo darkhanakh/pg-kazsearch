@@ -81,6 +81,22 @@ jobs:
               'numeric tokens are dropped';
           END $$;
           SQL
+      - name: kazakh_search with pg_textsearch
+        if: matrix.pg == 17 || matrix.pg == 18 # the versions that pg_textsearch supports
+        env:
+          PG_CONFIG: /usr/lib/postgresql/${{ matrix.pg }}/bin/pg_config
+        run: |
+          ref=$(sed -n 's/^ARG PG_TEXTSEARCH_REF=//p' docker/Dockerfile)
+          git clone --quiet --depth 1 --branch "$ref" https://github.com/timescale/pg_textsearch
+          make -s -C pg_textsearch -j4 PG_CONFIG="$PG_CONFIG"
+          sudo make -s -C pg_textsearch install PG_CONFIG="$PG_CONFIG"
+          port=$(pg_lsclusters -h | awk -v v="${{ matrix.pg }}" '$1 == v && $2 == "main" {print $3}')
+          run() { sudo -u postgres psql -p "$port" -v ON_ERROR_STOP=1 "$@"; }
+          run -c "ALTER SYSTEM SET shared_preload_libraries = 'pg_textsearch'"
+          sudo pg_ctlcluster ${{ matrix.pg }} main restart
+          run -c "CREATE DATABASE search_test"
+          run -d search_test -c "CREATE EXTENSION pg_kazsearch" -c "CREATE EXTENSION pg_textsearch"
+          run -d search_test < pg_ext/tests/kazakh_search.sql
       - name: ALTER EXTENSION UPDATE from the last release
         if: matrix.pg != 19 # v2.3.0 has no package for PostgreSQL 19
         env:
@@ -102,7 +118,7 @@ jobs:
           SELECT pg_describe_object(classid, objid, 0) FROM pg_depend
             WHERE refclassid = 'pg_extension'::regclass AND deptype = 'e'
               AND refobjid = (SELECT oid FROM pg_extension WHERE extname = 'pg_kazsearch') ORDER BY 1;
-          SELECT proname, prosrc, probin FROM pg_proc WHERE proname LIKE '%kazsearch%' ORDER BY 1;
+          SELECT proname, prosrc, probin, proconfig, provolatile, prorows FROM pg_proc WHERE proname ~ 'kazsearch|kazakh' ORDER BY 1;
           SELECT dictname, dictinitoption FROM pg_ts_dict WHERE dictname LIKE '%kaz%' ORDER BY 1;
           SELECT to_tsvector('kazakh_cfg', 'еліміздің мектептеріміздегі 2026');
           SQL
