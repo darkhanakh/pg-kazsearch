@@ -114,6 +114,8 @@ The last stage makes the stemmer idempotent. A single pass is not. One pass take
 
 `script_mode = auto` (the default) detects a token written in the 2021 Latin orthography (`ä ö ü ū ğ ş ñ ı`, plus `q` and `w`), transliterates it, and stems the Cyrillic form, so `qalalardağy` and `қалалардағы` both index as `қала`. Mixed-script tokens, older apostrophe and digraph spellings, and plain ASCII tokens that could be anything (`mektepterimizdegi`) pass through unchanged. `script_mode = cyrillic_only` turns detection off.
 
+Plain ASCII loses the same letters as a Russian keyboard (`n` is н or ң), so `keyboard = restore`, described next, also applies to it: `mektepterimizdegi` then gives `мектеп`. A token with a diacritic is taken as spelled.
+
 ### Russian-keyboard input
 
 Many people type Kazakh on a Russian layout, so `өнімдері` arrives as `онимдери` (қ→к, ғ→г, ң→н, ұ/ү→у, і→и, ә→а, ө→о, һ→х). With `keyboard = restore`, `core/src/kbfold.rs` wraps the engine:
@@ -124,7 +126,11 @@ flowchart TD
     T --> OV{"word not in the lexicon,<br/>t in the lexicon, t ≠ word?"}
     OV -- "yes" --> WT["whole-token override<br/>dictionary entries whose fold is the word<br/>and pass the same policy, at most 4, stem each"]
     WT -- "a stem the lexicon verifies" --> OUT1["that stem<br/>(еңбек from енбек, not ен)"]
-    WT -- "none" --> KEEP
+    WT -- "none" --> IE{"ending impossible as typed?<br/>(астананын: no suffix is spelled -нын)"}
+    IE -- "yes" --> C2["candidates for the word,<br/>stemmed as on the right"]
+    C2 -- "a stem the lexicon verifies" --> OUT2["that stem<br/>(астана, not ас)"]
+    C2 -- "none" --> KEEP
+    IE -- "no" --> KEEP
     OV -- "no" --> G{"t in the lexicon?"}
     G -- "yes" --> KEEP["return t<br/>(most correctly typed words stop here)"]
     G -- "no" --> C["candidates for the word, then for t<br/>a lexicon anchor in folded space plus a restored tail<br/>evidence: dictionary spelling, forced tail, ң suffix"]
@@ -132,11 +138,11 @@ flowchart TD
     A -- "none" --> FB["return t"]
     A -- "yes, at most 4 per source" --> S["stem each respelling<br/>with the same engine"]
     S --> V{"stem in the lexicon?"}
-    V -- "yes" --> OUT["that stem<br/>(өнім from онимдери)"]
+    V -- "yes, the longest wins" --> OUT["that stem<br/>(өнім from онимдери)"]
     V -- "no" --> FB
 ```
 
-Restoration proper runs only when the exact stem is not a dictionary word, and the override only when the typed word is not one, so on the news corpus correctly typed text makes 0.008 extra `stem_cyrillic` calls per token (`eval/results/keyboard_fold.json`). The override handles a folded word whose exact stem is itself a dictionary entry (`енбек` stems to `ен`, "width", but the whole token folds from `еңбек`, "labour"). `core/tests/kbfold_override_golden.txt` freezes every bench token that path changes, and on `main` the list is empty. The `admissible` policy in `core/src/kbfold.rs` asks for one of three kinds of evidence: a dictionary spelling the input lacks, a suffix letter that vowel harmony forces, or an ң read in a genitive, possessive, or polite suffix. The anchor needs two harmony-bearing syllables unless the tail is harmony-forced, because `мен` would otherwise become `мең` and `сон` would become `соң`. A token that already contains a Kazakh letter was typed by someone who can type them, so only tail evidence may change it. The default stays `keyboard = exact`, which is byte for byte the behaviour of earlier releases, so an upgrade does not change an existing index.
+Restoration proper runs only when the exact stem is not a dictionary word, and the overrides only when the typed word is not one, so on the news corpus correctly typed text makes 0.008 extra `stem_cyrillic` calls per token (`eval/results/keyboard_fold.json`). The whole-token override handles a folded word whose exact stem is itself a dictionary entry (`енбек` stems to `ен`, "width", but the whole token folds from `еңбек`, "labour"). The second override handles a genitive typed without ң. `астананын` stems to `ас`, "food", but no Kazakh suffix is spelled -нын, so the word must be `астананың`, "of Astana". An ending counts as impossible only when no noun or participle explains it, as `келін` explains `келінін`. `core/tests/kbfold_override_golden.txt` freezes every bench token that the overrides change. It holds one, `салдарынын`, a misspelling in the corpus. The `admissible` policy in `core/src/kbfold.rs` asks for one of three kinds of evidence: a dictionary spelling the input lacks, a suffix letter that vowel harmony forces, or an ң read in a genitive, possessive, or polite suffix. The anchor needs two harmony-bearing syllables unless the tail is harmony-forced, because `мен` would otherwise become `мең` and `сон` would become `соң`. A token that already contains a Kazakh letter was typed by someone who can type them, so only tail evidence may change it. The default stays `keyboard = exact`, which is byte for byte the behaviour of earlier releases, so an upgrade does not change an existing index.
 
 ### How the pieces fit together
 
@@ -377,12 +383,13 @@ Measured with `python3 eval/measure_keyboard_fold.py` (token level, `eval/result
 
 | | `keyboard = exact` | `keyboard = restore` |
 | --- | --- | --- |
-| Keyboard-typed corpus tokens that reach the proper stem | 1.6% | 74.9% |
+| Keyboard-typed corpus tokens that reach the proper stem | 1.6% | 75.2% |
+| Corpus tokens in Latin without diacritics that reach the proper stem | 41.2% | 78.2% |
 | Correctly typed tokens without Kazakh letters whose stem changes | | 0.12% (mostly names) |
-| Keyboard-typed `gold_v2` queries, R@10 / MRR@10 | 0.028 / 0.044 | 0.380 / 0.522 |
+| Keyboard-typed `gold_v2` queries, R@10 / MRR@10 | 0.028 / 0.044 | 0.388 / 0.530 |
 | Correctly typed `gold_v2` queries, R@10 / MRR@10 | 0.547 / 0.737 | 0.547 / 0.737 |
 
-Of the keyboard-typed tokens that still miss, 59% have a one-syllable root that the policy refuses to restore (`бұл`, `бір`, `үшін`) and 23% have a proper stem that is not in the lexicon, mostly names.
+Of the keyboard-typed tokens that still miss, 60% have a one-syllable root that the policy refuses to restore (`бұл`, `бір`, `үшін`) and 24% have a proper stem that is not in the lexicon, mostly names.
 
 ### pg_kazsearch against pg_trgm
 
@@ -585,7 +592,7 @@ For Elasticsearch, remove the old plugin, install the ZIP that matches the new v
 
 ### Russian-keyboard restoration
 
-The shipped `pg_kazsearch_dict` stays on `keyboard = exact`. To restore keyboard-typed input, create a second dictionary and configuration, and use that configuration for both `to_tsvector` and the query functions:
+This also covers Latin without diacritics. The shipped `pg_kazsearch_dict` stays on `keyboard = exact`. To restore keyboard-typed input, create a second dictionary and configuration, and use that configuration for both `to_tsvector` and the query functions:
 
 ```sql
 CREATE TEXT SEARCH DICTIONARY kazakh_kb_dict (

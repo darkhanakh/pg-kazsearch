@@ -1,10 +1,10 @@
 {
   "fts": {
     "10": {
-      "precision": 0.3235,
-      "recall": 0.3802,
-      "mrr": 0.5219,
-      "ndcg": 0.4299
+      "precision": 0.325,
+      "recall": 0.3877,
+      "mrr": 0.5295,
+      "ndcg": 0.4374
     }
   },
   "nostem": {
@@ -19,10 +19,10 @@
     "gold_v2_kbfold": {
       "metrics": {
         "10": {
-          "precision": 0.3235,
-          "recall": 0.3802,
-          "mrr": 0.5219,
-          "ndcg": 0.4299
+          "precision": 0.325,
+          "recall": 0.3877,
+          "mrr": 0.5295,
+          "ndcg": 0.4374
         }
       },
       "nostem_metrics": {
@@ -36,35 +36,35 @@
       "num_queries": 132,
       "ci95": {
         "recall@10": [
-          0.321,
-          0.4414
+          0.3268,
+          0.451
         ],
         "mrr@10": [
-          0.4405,
-          0.6001
+          0.4482,
+          0.6084
         ]
       }
     }
   },
   "fts_on_sample": {
     "10": {
-      "precision": 0.5,
-      "recall": 0.4545,
-      "mrr": 1.0,
-      "ndcg": 0.5795
+      "precision": 0.325,
+      "recall": 0.3877,
+      "mrr": 0.5295,
+      "ndcg": 0.4374
     }
   },
   "trgm": {
     "10": {
-      "precision": 0.0,
-      "recall": 0.0,
-      "mrr": 0.0,
-      "ndcg": 0.0
+      "precision": 0.1415,
+      "recall": 0.0713,
+      "mrr": 0.1938,
+      "ndcg": 0.1006
     }
   },
   "trgm_threshold": 0.2,
   "num_queries": 132,
-  "num_trgm_queries": 1,
+  "num_trgm_queries": 132,
   "ks": [
     10
   ]
