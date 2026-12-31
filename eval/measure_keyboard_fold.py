@@ -5,7 +5,8 @@ once in Restore mode, so the numbers describe the shipped Rust build.
 
 Measures, all on this repo's data:
   (a) agreement: share of keyboard-folded corpus tokens whose stem equals
-      the stem of the proper form (full fold, and a seeded 50% partial fold);
+      the stem of the proper form (full fold, and a seeded 50% partial fold),
+      and the same for tokens written in Latin without diacritics;
   (b) regressions: proper corpus tokens whose stem changes under Restore,
       split into naturally Kazakh-letter-free tokens and tokens with Kazakh
       letters, plus a fixed probe of frequent inflected Russian words;
@@ -39,6 +40,9 @@ REPO = Path(__file__).resolve().parent.parent
 KAZ = set("әіңғүұқөһ")
 FOLD = str.maketrans({"қ": "к", "ғ": "г", "ң": "н", "ұ": "у", "ү": "у",
                       "і": "и", "ә": "а", "ө": "о", "һ": "х"})
+# Latin as people type it on an English keyboard: q is kept, the diacritics are
+# not. Tokens with letters that have no single plain letter (ш, ч) are skipped.
+PLAIN_LATIN = dict(zip("абвгғдежзийкқлмнңоөпрстуұүфхһыіә", "abvggdejziikqlmnnooprstuuufhhyia"))
 TOKEN_RE = re.compile(r"[^\W\d_]+")
 CYR_RE = re.compile(r"[а-яёәіңғүұқөһ]+")
 
@@ -220,6 +224,7 @@ def main():
     proper = list(freq)
     full = {w: fold(w) for w in proper}
     part = {w: partial_fold(w) for w in proper}
+    latin = {w: "".join(PLAIN_LATIN[c] for c in w) for w in proper if all(c in PLAIN_LATIN for c in w)}
     docs_folded = [[full[t] for t in toks] for toks in docs]
 
     queries = []
@@ -233,6 +238,7 @@ def main():
     st = Stemmer(cli, lexp)
     inputs = set(proper) | set(full.values()) | set(part.values()) | set(RUSSIAN_PROBE) | set(PROBES)
     inputs |= {t for q in qfold for t in q["tokens"]} | {t for q in queries for t in q["tokens"]}
+    inputs |= set(latin.values())
     st.stem_all(inputs)
     exact, new = st.exact, st.restore
 
@@ -267,6 +273,7 @@ def main():
         "a_full_fold": agree([(w, full[w]) for w in with_k]),
         "a_partial_fold": agree([(w, part[w]) for w in with_k if part[w] != w]),
         "a_all_tokens_full_fold": agree([(w, full[w]) for w in proper]),
+        "a_plain_latin": agree(list(latin.items())),
         "b_natural_k_free": regress(no_k),
         "b_proper_with_k": regress(with_k),
         "b_russian_probe_changed": {w: (exact[w], new[w]) for w in RUSSIAN_PROBE if new[w] != exact[w]},
@@ -299,7 +306,7 @@ def main():
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(rep, ensure_ascii=False, indent=1))
-    for key in ("a_full_fold", "a_partial_fold", "a_all_tokens_full_fold"):
+    for key in ("a_full_fold", "a_partial_fold", "a_all_tokens_full_fold", "a_plain_latin"):
         print(key, rep[key])
     for key in ("b_natural_k_free", "b_proper_with_k"):
         print(key, {k: v for k, v in rep[key].items() if k != "examples"})

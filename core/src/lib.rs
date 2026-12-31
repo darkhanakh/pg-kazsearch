@@ -6,6 +6,7 @@ pub mod script;
 pub mod kbfold;
 
 use explore::ExploreResult;
+use kbfold::Input;
 use rules::{is_nominal_suffix_chain, LAYER_VPERSON, LAYER_VVOICE, NOUN_LAYERS, VERB_LAYERS, POSS_VOWEL_SUFFIXES};
 use script::{LatinAnalysis, ScriptClass};
 use explore::concat_on_stack;
@@ -186,13 +187,13 @@ pub fn stem(word: &str, cfg: &StemConfig) -> String {
 
     if cfg.script_mode == ScriptMode::CyrillicOnly {
         return match analyzed.class {
-            ScriptClass::Cyrillic => stem_word(&analyzed.lowered, cfg),
+            ScriptClass::Cyrillic => stem_word(&analyzed.lowered, Input::Cyrillic, cfg),
             _ => stem_separated_cyrillic(&analyzed.lowered, cfg).unwrap_or(analyzed.lowered),
         };
     }
 
     match analyzed.class {
-        ScriptClass::Cyrillic => stem_word(&analyzed.lowered, cfg),
+        ScriptClass::Cyrillic => stem_word(&analyzed.lowered, Input::Cyrillic, cfg),
         ScriptClass::Latin => {
             let latin = match analyzed.latin.as_ref() {
                 Some(v) => v,
@@ -290,9 +291,9 @@ fn reduce_to_lexicon_root(stem: &str, lex: &Lexicon) -> Option<String> {
 /// and the last run of a hyphenated token both come through here, so
 /// keyboard restoration applies to both identically. `Restore` without a
 /// lexicon has no evidence source and degrades to `Exact`.
-fn stem_word(txt: &str, cfg: &StemConfig) -> String {
+fn stem_word(txt: &str, input: Input, cfg: &StemConfig) -> String {
     match (cfg.keyboard, cfg.lexicon.as_ref()) {
-        (KeyboardMode::Restore, Some(lex)) => kbfold::resolve(txt, cfg, lex),
+        (KeyboardMode::Restore, Some(lex)) => kbfold::resolve(txt, input, cfg, lex),
         _ => stem_cyrillic(txt, cfg).stem,
     }
 }
@@ -371,7 +372,7 @@ fn stem_separated_cyrillic(lowered: &str, cfg: &StemConfig) -> Option<String> {
     }
     let (start, end) = last_run?;
 
-    let stemmed = stem_word(&lowered[start..end], cfg);
+    let stemmed = stem_word(&lowered[start..end], Input::Cyrillic, cfg);
     let mut out = String::with_capacity(start + stemmed.len() + (lowered.len() - end));
     out.push_str(&lowered[..start]);
     out.push_str(&stemmed);
@@ -497,7 +498,12 @@ fn stem_latin(latin: &LatinAnalysis, cfg: &StemConfig) -> Option<String> {
     for candidate in &latin.candidates {
         // Same fixed-point path as native Cyrillic input: transliterated
         // queries must land on the same stems the index was built with.
-        let outcome = stem_cyrillic(candidate, cfg);
+        let mut outcome = stem_cyrillic(candidate, cfg);
+        // Without diacritics Latin loses the letters that a Russian keyboard
+        // loses. Someone who types ğ or ñ can type the others too.
+        if !latin.has_diacritic {
+            outcome.stem = stem_word(candidate, Input::PlainLatin, cfg);
+        }
         let stem_chars = utf8_char_count(&outcome.stem);
         let stem_syll = count_syllables(&outcome.stem);
 

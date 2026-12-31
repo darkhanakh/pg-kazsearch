@@ -2,6 +2,18 @@
 
 Releases before 2.4.0 are described on [GitHub Releases](https://github.com/darkhanakh/pg-kazsearch/releases).
 
+## Unreleased
+
+If you use `keyboard = restore`, reindex after upgrading. The default `keyboard = exact` gives the same stems as 2.4.0.
+
+### Added
+
+- `keyboard = restore` also covers Latin without diacritics: `mekteptin` finds `мектеп`. On the news corpus, 78.2% of words written this way get the right stem, up from 41.2%.
+
+### Fixed
+
+- With `keyboard = restore`, a genitive typed without ң no longer turns into another word. `астананын` gives `астана` instead of `ас` ("food").
+
 ## 2.4.0
 
 **Reindex after upgrading.** About 2% of the words in running text get a different stem. Until you rebuild your `tsvector` columns, searches can miss documents that contain those words. The README section "Upgrading" has the commands.
