@@ -4,7 +4,7 @@ export const copy = {
   kk: {
     title: "Қазақша іздеу",
     intro:
-      "Қазақша Уикипедияның 233 327 мақаласынан іздеп көріңіз. Нәтиже екі тізімде шығады: PostgreSQL-дің кәдімгі іздеуі және pg_kazsearch кеңейтімімен іздеу.",
+      "Қазақша Уикипедияның 233 325 мақаласынан іздеп көріңіз. Нәтиже екі тізімде шығады: PostgreSQL-дің кәдімгі іздеуі және pg_kazsearch кеңейтімімен іздеу.",
     placeholder: "Не іздейсіз?",
     submit: "Іздеу",
     plain: "Кәдімгі іздеу",
@@ -20,7 +20,7 @@ export const copy = {
   en: {
     title: "Kazakh search",
     intro:
-      "Search 233,327 articles of Kazakh Wikipedia. You get two lists from the same PostgreSQL with the same ranking: ordinary search, and search with the pg_kazsearch extension.",
+      "Search 233,325 articles of Kazakh Wikipedia. You get two lists from the same PostgreSQL with the same ranking: ordinary search, and search with the pg_kazsearch extension.",
     placeholder: "Type a word or a question in Kazakh",
     submit: "Search",
     plain: "Ordinary search",

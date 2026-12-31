@@ -14,6 +14,7 @@ downloads them).  The text is from Kazakh Wikipedia, CC BY-SA.
 import argparse
 import glob
 import gzip
+import html
 import json
 import os
 import re
@@ -98,6 +99,14 @@ END $$;
 """
 
 
+def clean(text):
+    """Drop what the Wikipedia export left behind: tags, entities, table styles, == headings ==."""
+    text = html.unescape(html.unescape(text)).replace("\0", "")
+    text = re.sub(r"<!--.*?-->|</?[a-zA-Z][^<>]*>", " ", text, flags=re.S)
+    text = re.sub(r"\{\||\|\}|\b[a-z]+ ?= ?\"[^\"\n]*\"", " ", text)
+    return re.sub(r"={2,}", " ", text).strip()
+
+
 def passages():
     paths = sorted(glob.glob(os.path.join(ROOT, ".cache", "kazqad", "corpus", "*.gz")))
     if not paths:
@@ -106,7 +115,7 @@ def passages():
         with gzip.open(path, "rt", encoding="utf-8") as f:
             for line in f:
                 d = json.loads(line)
-                body = re.sub(r"={2,}", " ", d["text"].replace("\0", "")).strip()
+                body = clean(d["text"])
                 # Table leftovers such as "|}" are not text.
                 if len(re.findall(r"[^\W\d_]{2,}", body)) >= 5:
                     yield d["docid"], int(d["docid"].split("_")[0]), d["title"], body
