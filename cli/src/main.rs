@@ -193,7 +193,7 @@ fn print_keyboard_trace(trace: &Trace) {
     println!("  Exact stem: {}", trace.exact);
     let verdict = match &trace.outcome {
         Outcome::Gated => "gated: exact stem is a lexicon entry, restoration did not run".to_string(),
-        Outcome::Overridden(s) => format!("overridden: whole-token dictionary word wins -> {}", s.as_str()),
+        Outcome::Overridden(s) => format!("overridden: a respelling beats the exact stem -> {}", s.as_str()),
         Outcome::Restored { source, stem } => format!("restored from {:?} -> {}", source, stem.as_str()),
         Outcome::Fallback => "fallback: no hypothesis verified, exact stem stands".to_string(),
     };
@@ -202,7 +202,7 @@ fn print_keyboard_trace(trace: &Trace) {
     for a in &trace.attempts {
         let ev = &a.evidence;
         println!(
-            "    {:<11} {:<24} -> {:<16} {} [lexical={} forced_tail={} ng_suffix={} anchor_syll={} input_has_kazakh={}]",
+            "    {:<11} {:<24} -> {:<16} {} [lexical={} forced_tail={} ng_suffix={} impossible_ending={} anchor_syll={} input_has_kazakh={}]",
             format!("{:?}", a.source),
             a.candidate,
             a.stem,
@@ -210,6 +210,7 @@ fn print_keyboard_trace(trace: &Trace) {
             ev.lexical,
             ev.forced_tail,
             ev.ng_suffix,
+            ev.impossible_ending,
             ev.anchor_strong_syllables,
             ev.input_has_kazakh,
         );

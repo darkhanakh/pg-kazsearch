@@ -3,9 +3,10 @@
 //! People typing Kazakh on a Russian layout fold nine letters onto their
 //! Russian neighbours (қ→к ғ→г ң→н ұ/ү→у і→и ә→а ө→о һ→х). Restoration is a
 //! wrapper around the unchanged `stem_cyrillic`: when today's stem is not a
-//! lexicon entry, propose a few proper-orthography respellings anchored on a
-//! lexicon entry, stem each with the real engine, and return the first result
-//! the lexicon verifies. Otherwise return today's answer.
+//! lexicon entry, or the typed ending cannot be Kazakh as spelled, propose a
+//! few proper-orthography respellings anchored on a lexicon entry, stem each
+//! with the real engine, and return the best result the lexicon verifies.
+//! Otherwise return today's answer.
 //!
 //! Generation ([`candidates`]) and policy ([`admissible`]) never mix: every
 //! "is this restoration safe?" question lives in `admissible`, and the eval
@@ -241,8 +242,12 @@ pub struct Evidence {
     /// A tail-final н read as ң where only ң-suffixes occur (genitive
     /// -ның/-нің/-дың/-дің/-тың/-тің, possessive -ың/-ің, polite -ңыз/-ңіз).
     pub ng_suffix: bool,
+    /// The typed ending is no Kazakh suffix as spelled (`-нын` for `-ның`), so
+    /// the token was certainly folded and its exact stem proves nothing.
+    pub impossible_ending: bool,
     pub anchor_strong_syllables: u8,
-    /// The typed token already contained a Kazakh-specific letter.
+    /// The typed token already contained a Kazakh-specific letter. Always
+    /// false for Latin, where q is no sign that ұ or ң could be typed.
     pub input_has_kazakh: bool,
 }
 
@@ -268,6 +273,35 @@ struct Tail {
     ng: bool,
 }
 
+/// Is `word` certainly a genitive typed without ң? No Kazakh suffix is spelled
+/// -нын or -дын, and -тын is one only after a vowel or й (`бара-тын`). The ending
+/// is possible when the first consonant belongs to a stem that takes -ын: a
+/// participle (`алған-ын`) or a noun (`келін-ін`). Verb roots do not take it.
+fn has_impossible_ending(word: &str, lex: &Lexicon) -> bool {
+    let mut buf = [0u8; MAX_STEM_BYTES];
+    let Some(folded) = fold_into(word, &mut buf) else { return false };
+    let Some(stem) = folded.0.strip_suffix("ын").or_else(|| folded.0.strip_suffix("ин")) else {
+        return false;
+    };
+    if word.ends_with('ң') {
+        return false;
+    }
+    let mut last = stem.chars().rev();
+    let folded_genitive = match last.next() {
+        Some('н' | 'д') => true,
+        Some('т') => last.next().is_some_and(|c| !is_vocalic(c) && c != 'й'),
+        _ => false,
+    };
+    let participle = ["ган", "ген", "кан", "кен"].iter().any(|p| stem.ends_with(p));
+    folded_genitive
+        && !participle
+        && !lex
+            .fold_index()
+            .lookup(folded.prefix(stem.len()))
+            .iter()
+            .any(|a| a.agrees_with(&word[..stem.len()]) && !(lex.has_verb_set() && lex.is_verb_root(&a.entry)))
+}
+
 /// ң inventory rule (candidate 1): the restored tail may read н as ң only
 /// where it ends in `[ыі]ң` or `[ыі]ң(ыз|із)`. Never a bare or internal ң.
 fn ng_suffix_variant(tail: &str) -> Option<String> {
@@ -282,8 +316,9 @@ fn ng_suffix_variant(tail: &str) -> Option<String> {
 
 /// Restore the suffix tail under the anchor's harmony class. A tail that
 /// contradicts the class yields nothing: the engine would reject it anyway,
-/// this only saves `stem_cyrillic` calls. Fewest guesses first.
-fn restore_tail(tail: &str, back: bool, out: &mut Vec<Tail>) {
+/// this only saves `stem_cyrillic` calls. Fewest guesses first. An `impossible`
+/// ending is not offered as typed.
+fn restore_tail(tail: &str, back: bool, impossible: bool, out: &mut Vec<Tail>) {
     out.clear();
     // A bare word-final -и is the Arabic/Persian adjectival suffix (әскери,
     // діни, ресми), typed correctly, not a folded -і.
@@ -307,7 +342,9 @@ fn restore_tail(tail: &str, back: bool, out: &mut Vec<Tail>) {
     }
     let forced = text != tail;
     let ng = ng_suffix_variant(&text);
-    out.push(Tail { text, forced, ng: false });
+    if !(impossible && ng.is_some()) {
+        out.push(Tail { text, forced, ng: false });
+    }
     if let Some(text) = ng {
         out.push(Tail { text, forced, ng: true });
     }
@@ -321,8 +358,8 @@ pub(crate) struct Candidate {
 }
 
 /// Bounded, deterministic restoration hypotheses for `word`, longest anchor
-/// first. Never yields `word` itself. A pure function of (word, index).
-pub(crate) fn candidates(word: &str, index: &FoldIndex, out: &mut Vec<Candidate>) {
+/// first. Never yields `word` itself. A pure function of its arguments.
+fn candidates(word: &str, input: Input, lex: &Lexicon, out: &mut Vec<Candidate>) {
     out.clear();
     if !word.chars().any(is_fold_target) {
         return;
@@ -332,7 +369,9 @@ pub(crate) fn candidates(word: &str, index: &FoldIndex, out: &mut Vec<Candidate>
         Some(f) => f,
         None => return,
     };
-    let input_has_kazakh = word.chars().any(is_kazakh_specific);
+    let index = lex.fold_index();
+    let input_has_kazakh = input.has_kazakh(word);
+    let impossible = has_impossible_ending(word, lex);
     let boundaries: Vec<usize> = word
         .char_indices()
         .map(|(i, _)| i)
@@ -353,7 +392,7 @@ pub(crate) fn candidates(word: &str, index: &FoldIndex, out: &mut Vec<Candidate>
                 None => &[true, false],
             };
             for &back in classes {
-                restore_tail(&word[k..], back, &mut tails);
+                restore_tail(&word[k..], back, impossible, &mut tails);
                 for tail in &tails {
                     if forms_hiatus(&anchor.surface, &tail.text) {
                         continue;
@@ -362,6 +401,7 @@ pub(crate) fn candidates(word: &str, index: &FoldIndex, out: &mut Vec<Candidate>
                         lexical,
                         forced_tail: tail.forced,
                         ng_suffix: tail.ng,
+                        impossible_ending: impossible && tail.ng,
                         anchor_strong_syllables: anchor.strong_syllables,
                         input_has_kazakh,
                     };
@@ -379,6 +419,20 @@ pub(crate) fn candidates(word: &str, index: &FoldIndex, out: &mut Vec<Candidate>
                 }
             }
         }
+    }
+}
+
+/// What the token was typed with.
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
+pub(crate) enum Input {
+    Cyrillic,
+    /// Transliterated from Latin without diacritics.
+    PlainLatin,
+}
+
+impl Input {
+    fn has_kazakh(self, word: &str) -> bool {
+        self == Input::Cyrillic && word.chars().any(is_kazakh_specific)
     }
 }
 
@@ -406,8 +460,9 @@ pub struct Attempt {
 pub enum Outcome {
     /// Today's stem is a lexicon entry; restoration never ran.
     Gated,
-    /// A dictionary word beat a dictionary stem reached by stripping a
-    /// folded string (енбек→ен became еңбек).
+    /// A dictionary stem reached by stripping a folded string lost to a
+    /// dictionary word (енбек→ен became еңбек), or to a respelling whose
+    /// ending proves the folding (астананын→ас became астана).
     Overridden(LexStem),
     Restored { source: Source, stem: LexStem },
     /// No hypothesis verified; today's stem stands.
@@ -439,15 +494,15 @@ impl Trace {
 
 fn try_whole_token(
     word: &str,
+    input: Input,
     cfg: &StemConfig,
     lex: &Lexicon,
-    index: &FoldIndex,
     attempts: &mut Vec<Attempt>,
 ) -> Option<LexStem> {
     let mut buf = [0u8; MAX_STEM_BYTES];
     let folded = fold_into(word, &mut buf)?;
-    let input_has_kazakh = word.chars().any(is_kazakh_specific);
-    let admitted = index.whole_token(word, folded).filter(|a| {
+    let input_has_kazakh = input.has_kazakh(word);
+    let admitted = lex.fold_index().whole_token(word, folded).filter(|a| {
         admissible(&Evidence {
             lexical: true,
             anchor_strong_syllables: a.strong_syllables,
@@ -477,15 +532,47 @@ fn try_whole_token(
     None
 }
 
+/// Stem the candidates of `src` and keep the longest stem that the lexicon
+/// verifies. On a tie, an impossible ending makes the spelling with restored
+/// letters win (`казактын`→`қазақ`), then the earliest: `қаңтарында`→`қаңтар` wins over
+/// `қантарында`→`қан`.
+fn try_candidates(
+    source: Source,
+    src: &str,
+    input: Input,
+    cfg: &StemConfig,
+    lex: &Lexicon,
+    attempts: &mut Vec<Attempt>,
+) -> Option<LexStem> {
+    let mut cands = Vec::with_capacity(MAX_RESTORE_CANDIDATES);
+    candidates(src, input, lex, &mut cands);
+    let mut best: Option<((usize, bool), usize, LexStem)> = None;
+    for c in cands {
+        let stem = stem_cyrillic(&c.text, cfg).stem;
+        if let Some(verified) = lex.verify(&stem) {
+            let rank = (stem.len(), c.evidence.impossible_ending && c.evidence.lexical);
+            if best.as_ref().is_none_or(|(b, ..)| rank > *b) {
+                best = Some((rank, attempts.len(), verified));
+            }
+        }
+        attempts.push(Attempt { source, candidate: c.text, evidence: c.evidence, stem, accepted: false });
+    }
+    let (_, i, stem) = best?;
+    attempts[i].accepted = true;
+    Some(stem)
+}
+
 /// Restoration-aware stemming, with the reasoning kept for `analyze`.
 ///
 /// Let SC = `stem_cyrillic` (idempotent), `t = SC(word)`.
 /// 1. Override: `word ∉ lex`, `t ≠ word`, `t ∈ lex`, and some admissible
 ///    whole-token anchor `e` has `SC(e) ∈ lex` → SC(e).
-/// 2. Gate: `t ∈ lex` → t. Most proper tokens stop here at zero extra cost.
-/// 3. Restore: for src in [word, t] (t only if t ≠ word), for each candidate
-///    c of src: `SC(c) ∈ lex` → SC(c). `word` first keeps the tail's harmony
-///    evidence; `t` second is what idempotence needs.
+/// 2. Gate: `t ∈ lex` → t, unless the ending of `word` is impossible as typed.
+///    Most proper tokens stop here at zero extra cost.
+/// 3. Restore: for src in [word, t] (t only if t ≠ word), the longest SC(c) ∈
+///    lex over the candidates c of src. `word` first keeps the tail's harmony
+///    evidence; `t` second is what idempotence needs. When t ∈ lex, only `word`
+///    is tried.
 /// 4. Fallback → t.
 ///
 /// Idempotence: an output from 1 or 3 is a `LexStem` s = SC(x), so SC(s) = s
@@ -494,48 +581,41 @@ fn try_whole_token(
 /// gate, tries only `candidates(t)` (the same pure call that already failed)
 /// and falls back to t again.
 pub fn explain(word: &str, cfg: &StemConfig, lex: &Lexicon) -> Trace {
+    explain_input(word, Input::Cyrillic, cfg, lex)
+}
+
+fn explain_input(word: &str, input: Input, cfg: &StemConfig, lex: &Lexicon) -> Trace {
     let exact = stem_cyrillic(word, cfg).stem;
     let mut attempts = Vec::new();
-    let index = lex.fold_index();
 
-    if exact != word && !lex.contains(word) && lex.contains(&exact) {
-        if let Some(stem) = try_whole_token(word, cfg, lex, index, &mut attempts) {
-            return Trace { exact, outcome: Outcome::Overridden(stem), attempts };
-        }
-    }
     if lex.contains(&exact) {
+        if exact != word && !lex.contains(word) {
+            let stem = try_whole_token(word, input, cfg, lex, &mut attempts).or_else(|| {
+                if !has_impossible_ending(word, lex) {
+                    return None;
+                }
+                try_candidates(Source::Word, word, input, cfg, lex, &mut attempts)
+            });
+            if let Some(stem) = stem {
+                return Trace { exact, outcome: Outcome::Overridden(stem), attempts };
+            }
+        }
         return Trace { exact, outcome: Outcome::Gated, attempts };
     }
 
-    let mut restored = None;
-    let mut cands = Vec::with_capacity(MAX_RESTORE_CANDIDATES);
-    let sources = [(Source::Word, word), (Source::Stem, exact.as_str())];
-    'sources: for (source, src) in sources {
-        if source == Source::Stem && src == word {
-            break;
-        }
-        candidates(src, index, &mut cands);
-        for c in cands.drain(..) {
-            let stem = stem_cyrillic(&c.text, cfg).stem;
-            let verified = lex.verify(&stem);
-            attempts.push(Attempt {
-                source,
-                candidate: c.text,
-                evidence: c.evidence,
-                stem,
-                accepted: verified.is_some(),
-            });
-            if let Some(stem) = verified {
-                restored = Some(Outcome::Restored { source, stem });
-                break 'sources;
-            }
+    let mut outcome = Outcome::Fallback;
+    if let Some(stem) = try_candidates(Source::Word, word, input, cfg, lex, &mut attempts) {
+        outcome = Outcome::Restored { source: Source::Word, stem };
+    } else if exact != word {
+        if let Some(stem) = try_candidates(Source::Stem, &exact, input, cfg, lex, &mut attempts) {
+            outcome = Outcome::Restored { source: Source::Stem, stem };
         }
     }
-    Trace { exact, outcome: restored.unwrap_or(Outcome::Fallback), attempts }
+    Trace { exact, outcome, attempts }
 }
 
-pub(crate) fn resolve(word: &str, cfg: &StemConfig, lex: &Lexicon) -> String {
-    let trace = explain(word, cfg, lex);
+pub(crate) fn resolve(word: &str, input: Input, cfg: &StemConfig, lex: &Lexicon) -> String {
+    let trace = explain_input(word, input, cfg, lex);
     match trace.outcome {
         Outcome::Gated | Outcome::Fallback => trace.exact,
         Outcome::Overridden(s) | Outcome::Restored { stem: s, .. } => s.into_string(),
@@ -582,19 +662,37 @@ mod tests {
     #[test]
     fn tail_is_forced_by_harmony() {
         let mut out = Vec::new();
-        restore_tail("ка", true, &mut out);
+        restore_tail("ка", true, false, &mut out);
         assert_eq!(out[0], Tail { text: "қа".into(), forced: true, ng: false });
-        restore_tail("дери", false, &mut out);
+        restore_tail("дери", false, false, &mut out);
         assert_eq!(out[0], Tail { text: "дері".into(), forced: true, ng: false });
-        restore_tail("и", false, &mut out);
+        restore_tail("и", false, false, &mut out);
         assert_eq!(out[0], Tail { text: "и".into(), forced: false, ng: false });
-        restore_tail("дірі", true, &mut out);
+        restore_tail("дірі", true, false, &mut out);
         assert!(out.is_empty(), "front tail under a back anchor is dropped");
-        restore_tail("дары", false, &mut out);
+        restore_tail("дары", false, false, &mut out);
         assert!(out.is_empty(), "back tail under a front anchor is dropped");
-        restore_tail("сынын", true, &mut out);
+        let genitive = Tail { text: "сының".into(), forced: false, ng: true };
+        restore_tail("сынын", true, false, &mut out);
         assert_eq!(out.len(), 2);
-        assert_eq!(out[1], Tail { text: "сының".into(), forced: false, ng: true });
+        assert_eq!(out[1], genitive);
+        restore_tail("сынын", true, true, &mut out);
+        assert_eq!(out, [genitive]);
+    }
+
+    #[test]
+    fn an_ending_is_possible_when_a_noun_or_participle_explains_it() {
+        let mut lex = Lexicon::new();
+        for w in ["астана", "келін", "арт", "мектеп"] {
+            lex.insert(w.into());
+        }
+        lex.insert_verb("қалан".into());
+        for w in ["астананын", "каланын", "мектептин", "сөздердін"] {
+            assert!(has_impossible_ending(w, &lex), "{w}");
+        }
+        for w in ["келінін", "алғанын", "артын", "баратын", "астананың", "астана"] {
+            assert!(!has_impossible_ending(w, &lex), "{w}");
+        }
     }
 
     #[test]
@@ -619,10 +717,12 @@ mod tests {
     }
 
     fn candidate_texts(word: &str, entries: &[&str]) -> Vec<String> {
-        let entries: Vec<String> = entries.iter().map(|e| e.to_string()).collect();
-        let index = FoldIndex::build(entries.iter());
+        let mut lex = Lexicon::new();
+        for e in entries {
+            lex.insert(e.to_string());
+        }
         let mut out = Vec::new();
-        candidates(word, &index, &mut out);
+        candidates(word, Input::Cyrillic, &lex, &mut out);
         out.into_iter().map(|c| c.text).collect()
     }
 
