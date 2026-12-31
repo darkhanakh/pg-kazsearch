@@ -14,7 +14,7 @@ const inter = Inter({
 export const metadata: Metadata = {
   title: "Қазақша іздеу · pg_kazsearch",
   description:
-    "Қазақ Уикипедиясынан іздеу: қарапайым PostgreSQL және pg_kazsearch қатар.",
+    "Қазақша Уикипедиядан іздеу: PostgreSQL-дің кәдімгі іздеуі мен pg_kazsearch-ті салыстырыңыз.",
 }
 
 export default function RootLayout({

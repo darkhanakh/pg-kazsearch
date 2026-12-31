@@ -5,7 +5,7 @@ One query, two result lists from the same PostgreSQL. The left list is ordinary 
 ```bash
 just hybrid-up     # PostgreSQL 18 with pg_kazsearch and pg_textsearch, on localhost:55439
 just eval-kazqad   # once, downloads the articles
-just demo-load     # loads 233,327 articles, about 4 minutes
+just demo-load     # loads 233,325 articles, about 4 minutes
 just demo          # http://localhost:3000
 ```
 

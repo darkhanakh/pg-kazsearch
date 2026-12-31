@@ -100,7 +100,7 @@ SELECT id, title FROM kazakh_search(NULL::articles, 'qazaqstandağy özender', 5
 
 `NULL::articles` names the table and gives the result its columns. New and changed rows are found at once, because PostgreSQL maintains the indexes.
 
-- `kazakh_search_index` blocks writes to the table while it builds. It took 93 seconds for 760,000 passages. It adds two indexes and no columns, and `title` is optional.
+- `kazakh_search_index` blocks writes to the table while it builds. It took 99 seconds for 758,000 passages. It adds two indexes and no columns, and `title` is optional.
 - Run it again to change the columns, and after an upgrade that asks you to reindex. It replaces the indexes that it created.
 - A `WHERE` clause applies after the search has picked its rows, so ask for more rows than you need when you filter.
 - Partitioned tables are not supported, and tables that inherit from the searched table are left out.
@@ -112,7 +112,7 @@ The ranking is BM25 over the title and body, plus a bonus when the title and the
 | Typed properly | 0.547 | 0.663 | +0.116 [+0.069, +0.167] |
 | Typed on a Russian keyboard | 0.028 | 0.581 | +0.553 [+0.492, +0.612] |
 
-The bonus was chosen on KazQAD questions, not on these queries. On the 1,929 KazQAD test questions over Kazakh Wikipedia, `kazakh_search` scores 0.316 nDCG@10 and takes a median of 7 ms.
+The bonus was chosen on KazQAD questions, not on these queries. On the 1,929 KazQAD test questions over Kazakh Wikipedia, `kazakh_search` scores 0.316 nDCG@10 and takes a median of 8 ms.
 
 ## How it works
 
