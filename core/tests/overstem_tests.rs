@@ -364,3 +364,47 @@ fn consonant_suffix_does_not_restore_a_noun_vowel() {
     };
     assert_eq!(stem("дәрмектер", &cfg), "дәр");
 }
+
+/// The bare word is kept because it is in the dictionary, so its inflected
+/// forms must stop at it too. Otherwise a search for one misses the other.
+#[test]
+fn inflected_forms_stop_at_the_dictionary_word() {
+    let cfg = cfg_with_verbs(
+        &["салдар", "сал", "адам", "ада", "жұмыс", "жұм", "мүмкіндік", "мүмкін", "білім", "біл"],
+        &["жұм", "біл"],
+    );
+    for (word, forms) in [
+        ("салдар", ["салдары", "салдарының", "салдарынан"]),
+        ("адам", ["адамға", "адамның", "адамдарға"]),
+        ("жұмыс", ["жұмысын", "жұмысы", "жұмыстар"]),
+        ("мүмкіндік", ["мүмкіндіктері", "мүмкіндіктер", "мүмкіндікке"]),
+        ("білім", ["білімін", "білімнің", "білімдері"]),
+    ] {
+        assert_eq!(stem(word, &cfg), word);
+        for form in forms {
+            assert_eq!(stem(form, &cfg), word, "{form}");
+        }
+    }
+}
+
+/// негізі "basically" and тауы are in the dictionary next to негіз and тау,
+/// but their endings are still a possessive.
+#[test]
+fn dictionary_possessives_still_strip_to_the_noun() {
+    let cfg = cfg_with(&["негіз", "негізі", "тау", "тауы"]);
+    assert_eq!(stem("негізінде", &cfg), "негіз");
+    assert_eq!(stem("тауында", &cfg), "тау");
+}
+
+#[test]
+fn t_initial_case_endings_require_a_t_allomorph_base() {
+    // After й, р and н the т belongs to the word: сайт+ы, not сай+ты.
+    let cfg = cfg_with(&["сайт", "сай", "шарт", "шар", "кент", "кен", "ат", "кітап"]);
+    assert_eq!(stem("сайты", &cfg), "сайт");
+    assert_eq!(stem("шарты", &cfg), "шарт");
+    assert_eq!(stem("кенті", &cfg), "кент");
+    // Well-formed endings still strip.
+    assert_eq!(stem("кітапты", &cfg), "кітап");
+    assert_eq!(stem("кітаптың", &cfg), "кітап");
+    assert_eq!(stem("аттан", &cfg), "ат");
+}
