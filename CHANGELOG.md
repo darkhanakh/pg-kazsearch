@@ -2,6 +2,14 @@
 
 Releases before 2.4.0 are described on [GitHub Releases](https://github.com/darkhanakh/pg-kazsearch/releases).
 
+## Unreleased
+
+**Reindex after upgrading.** About 1.5% of the words in running text get a different stem.
+
+### Fixed
+
+- All forms of a word now get the stem of the word itself. `салдары` gives `салдар` instead of `сал`, `адамға` gives `адам` instead of `ада`, and `сайты` gives `сайт` instead of `сай`. Before, a search for `адам` missed articles that say `адамға`. On the KazQAD test questions nDCG@10 rises from 0.288 to 0.291 (+0.0028, 95% CI +0.0006 to +0.0049).
+
 ## 2.5.0
 
 If you use `keyboard = restore`, reindex after upgrading. The default `keyboard = exact` gives the same stems as 2.4.0.
