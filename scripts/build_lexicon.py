@@ -69,6 +69,17 @@ INFLECTED_SUFFIXES = [
 ]
 
 
+# Apertium lists these plurals as lemmas next to the singular. The stemmer does
+# not cut into a dictionary word, so they would never meet бала, үлкен, ...
+# Words that only look like a plural (салдар, қарыздар, мастер) and жастар
+# "youth" stay.
+PLURAL_FORMS = frozenset(
+    "балалар балапандар басқалар дүрбілер еңбекшілдер жаңғақтар жетпістер зиялылар "
+    "келіссөздер қаймақтар қаракеттер омыртқасыздар саудагерлер тырмалар "
+    "үгінділер үлкендер филиппиндер шеттер".split()
+)
+
+
 def normalize_word(word: str) -> str:
     return unicodedata.normalize("NFC", word.strip()).lower()
 
@@ -116,7 +127,7 @@ def validate_lexicon(lemmas: dict[str, set[str]]) -> tuple[dict[str, set[str]], 
     clean: dict[str, set[str]] = {}
     rejected = 0
     for w, pos in lemmas.items():
-        if any(w.endswith(sfx) and len(w) > len(sfx) + 3 for sfx in INFLECTED_SUFFIXES):
+        if w in PLURAL_FORMS or any(w.endswith(sfx) and len(w) > len(sfx) + 3 for sfx in INFLECTED_SUFFIXES):
             rejected += 1
             continue
         clean[w] = pos

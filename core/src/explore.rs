@@ -138,6 +138,29 @@ fn person_allomorph_ok(sfx: &str, base: &str) -> bool {
     }
 }
 
+/// Is `form` a dictionary word of its own? The bare word is kept whole, so its
+/// inflected forms have to stop at it as well: салдар+ы is not сал+дары, адам+ға
+/// is not ада+м+ға. Entries such as негізі "basically" are a noun with a
+/// possessive and do not count.
+fn is_root_boundary(form: &str, lex: &Lexicon) -> bool {
+    lex.contains(form)
+        && !["сы", "сі", "ы", "і"]
+            .iter()
+            .any(|p| form.strip_suffix(p).is_some_and(|noun| lex.contains(noun)))
+}
+
+/// May `sfx` be cut from the dictionary word `root`? No noun ending may. A verb
+/// keeps its negation and passive endings strippable, so жазбаған and жазылған
+/// meet жаз and not жазба "a record", but a causative or reciprocal is a verb of
+/// its own: өткіз "conduct" is not өт "pass".
+fn strips_from_root(layer_id: i32, sfx: &str, root: &str, lex: &Lexicon) -> bool {
+    match layer_id {
+        LAYER_VVOICE => lex.is_verb_root(root) && matches!(sfx, "ыл" | "іл" | "ын" | "ін"),
+        LAYER_VPERSON | LAYER_VTENSE | LAYER_VNEG => true,
+        _ => false,
+    }
+}
+
 fn layer_guard(layer_id: i32, sfx: &str, base: &str, steps_so_far: i32, lex: Option<&Lexicon>) -> bool {
     if matches!(layer_id, LAYER_VTENSE | LAYER_VNEG) && !negation_allomorph_ok(sfx, base) {
         return false;
@@ -174,17 +197,28 @@ fn layer_guard(layer_id: i32, sfx: &str, base: &str, steps_so_far: i32, lex: Opt
             match utf8_last_cp(base) {
                 Some(cp) => match sfx {
                     "ны" | "ні" => return is_vocalic(cp),
-                    "ын" | "ін" | "ды" | "ді" | "ты" | "ті" => return !is_vocalic(cp),
+                    "ын" | "ін" | "ды" | "ді" => return !is_vocalic(cp),
+                    // сайты is сайт+ы: after й the accusative is -ды.
+                    "ты" | "ті" => return takes_t_allomorph(cp),
                     // Locative -та/-те is the т allomorph of -да/-де.
                     // After a vowel, liquid or nasal the letters are part of
                     // the word (айта, арта, жете are converbs of айт/арт/жет).
                     "та" | "те" => return takes_t_allomorph(cp),
+                    "тың" | "тің" | "тан" | "тен" if !takes_t_allomorph(cp) => return false,
                     _ => {}
                 },
                 None => return false,
             }
         }
         LAYER_POSS => {
+            // -дары is -дар and -ы in one rule, so it can jump over салдар.
+            if let ("лары" | "лері" | "дары" | "дері" | "тары" | "тері", Some(lex)) = (sfx, lex) {
+                let plural = &sfx[..sfx.len() - 'ы'.len_utf8()];
+                let mut buf = [0u8; MAX_STEM_BYTES];
+                if concat_on_stack(base, plural, &mut buf).is_some_and(|w| is_root_boundary(w, lex)) {
+                    return false;
+                }
+            }
             if sfx == "м" || sfx == "ң" {
                 return utf8_last_cp(base).map_or(false, |cp| is_vowel(cp));
             }
@@ -620,6 +654,10 @@ pub fn explore_track_best(
         if st.state_idx >= nlayer || st.c.steps >= max_steps {
             continue;
         }
+        let root_lex = cfg
+            .lexicon
+            .as_ref()
+            .filter(|lex| st.c.steps > 0 && is_root_boundary(&word[..st.len as usize], lex));
 
         // Option 1: skip current layer
         {
@@ -647,6 +685,9 @@ pub fn explore_track_best(
                 continue;
             }
             if !word[..st_len].ends_with(rule.suffix) {
+                continue;
+            }
+            if root_lex.is_some_and(|lex| !strips_from_root(layer.layer_id, rule.suffix, &word[..st_len], lex)) {
                 continue;
             }
             let base_len = st_len - sfx_bytes;
