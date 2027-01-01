@@ -5,6 +5,7 @@
 //! and the configuration: the caller owns the cache, and must use one cache per
 //! configuration.
 
+use crate::hash::hash;
 use crate::{stem, StemConfig};
 
 const SLOTS: usize = 1 << 14;
@@ -61,7 +62,7 @@ impl StemCache {
         let (slots, _) = self.bytes.as_chunks_mut::<SLOT_BYTES>();
         // A word has two possible slots. The first holds the newer of the two.
         let first = slot_index(key);
-        let second = first ^ 1;
+        let second = first + 1;
         if let Some(hit) = stem_in(&slots[first], key) {
             return hit.to_string();
         }
@@ -79,12 +80,33 @@ impl StemCache {
     }
 }
 
+/// The first slot of the pair that belongs to a word. It is always the even one, so
+/// that all words of a pair agree on which slot is newer.
 fn slot_index(key: &[u8]) -> usize {
-    let mut h = key.len() as u64;
-    for chunk in key.chunks(8) {
-        let mut bytes = [0; 8];
-        bytes[..chunk.len()].copy_from_slice(chunk);
-        h = (h.rotate_left(5) ^ u64::from_le_bytes(bytes)).wrapping_mul(0x517c_c1b7_2722_0a95);
+    (hash(key) >> (64 - SLOTS.trailing_zeros())) as usize & !1
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn holds(cache: &StemCache, word: &str) -> bool {
+        let (slots, _) = cache.bytes.as_chunks::<SLOT_BYTES>();
+        slots.iter().any(|slot| stem_in(slot, word.as_bytes()).is_some())
     }
-    (h >> (64 - SLOTS.trailing_zeros())) as usize
+
+    /// Two words that share a pair of slots must both stay, in any order.
+    #[test]
+    fn two_words_fit_in_one_pair_of_slots() {
+        let cfg = StemConfig::default();
+        let words: Vec<String> = (0..40_000).map(|i| format!("сөз{i}")).collect();
+        let mut pairs: Vec<Vec<&String>> = vec![Vec::new(); SLOTS / 2];
+        words.iter().for_each(|word| pairs[slot_index(word.as_bytes()) / 2].push(word));
+        for pair in pairs.iter().filter(|pair| pair.len() >= 2) {
+            let mut cache = StemCache::new();
+            cache.stem(pair[0], &cfg);
+            cache.stem(pair[1], &cfg);
+            assert!(holds(&cache, pair[0]) && holds(&cache, pair[1]), "{} {}", pair[0], pair[1]);
+        }
+    }
 }

@@ -1,0 +1,50 @@
+name: Playground
+
+# Builds and tests the page on every change, and publishes it from main to
+# https://darkhanakh.github.io/pg-kazsearch/
+on:
+  push:
+    branches: [main]
+    paths: [playground/**, core/**, data/tsearch_data/**, .github/workflows/playground.yml]
+  pull_request:
+    paths: [playground/**, core/**, data/tsearch_data/**, .github/workflows/playground.yml]
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Build and test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            .
+            playground
+      - run: cargo build -p kazsearch-cli --release
+      - run: cargo test
+        working-directory: playground
+      - run: ./playground/build.sh
+      - run: node playground/test.mjs
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: playground/dist
+
+  publish:
+    name: Publish
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    concurrency: pages
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4

@@ -109,7 +109,9 @@ impl Visited {
 fn ends_with_suffix(word: &str, suffix: &str) -> bool {
     let (w, s) = (word.as_bytes(), suffix.as_bytes());
     let (n, m) = (w.len(), s.len());
-    debug_assert!(m >= 2);
+    if m < 2 {
+        return w.ends_with(s);
+    }
     n >= m && w[n - 1] == s[m - 1] && w[n - 2] == s[m - 2] && w.ends_with(s)
 }
 
@@ -758,4 +760,18 @@ pub fn explore_track_best(
     }
 
     ExploreResult { best_scored, best_lexhit }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ends_with_suffix;
+
+    #[test]
+    fn the_quick_suffix_check_agrees_with_ends_with() {
+        for word in ["", "a", "ба", "балаa", "кітаптар", "тар"] {
+            for suffix in ["a", "а", "тар", "птар", "кітаптар", "лар", "ә"] {
+                assert_eq!(ends_with_suffix(word, suffix), word.ends_with(suffix), "{word} {suffix}");
+            }
+        }
+    }
 }
