@@ -80,13 +80,17 @@ The [Install](#install) section covers the `.deb` packages, the Elasticsearch pl
 
 ## Search a table with one function
 
-`kazakh_search` finds more than the query above and needs less SQL. It is new in 2.5.0 and works on PostgreSQL 17 and 18 with [pg_textsearch](https://github.com/timescale/pg_textsearch), an extension that adds BM25 ranking. Install pg_textsearch, add it to `shared_preload_libraries`, and restart PostgreSQL. `just hybrid-up` starts a container that has both.
+`kazakh_search` finds more than the query above and needs less SQL. It is new in 2.5.0 and works on PostgreSQL 17 and 18 with [pg_textsearch](https://github.com/timescale/pg_textsearch), an extension that adds BM25 ranking. The `search` image has both extensions ready:
+
+```bash
+docker run -d --name kaz -e POSTGRES_PASSWORD=postgres -p 127.0.0.1:5432:5432 ghcr.io/darkhanakh/pg-kazsearch:search
+```
+
+To add it to your own server, install pg_textsearch, add it to `shared_preload_libraries`, restart PostgreSQL, and run `CREATE EXTENSION pg_kazsearch` and `CREATE EXTENSION pg_textsearch`.
 
 Create the indexes once for each table:
 
 ```sql
-CREATE EXTENSION pg_kazsearch;
-CREATE EXTENSION pg_textsearch;
 SELECT kazakh_search_index('articles', body => 'body', title => 'title');
 ```
 
@@ -528,6 +532,8 @@ services:
   db:
     image: ghcr.io/darkhanakh/pg-kazsearch:18
 ```
+
+The tags `search` (PostgreSQL 18), `18-search` and `17-search` also contain pg_textsearch, which [`kazakh_search`](#search-a-table-with-one-function) needs. A new database gets both extensions. In a database that another image created, run `CREATE EXTENSION pg_textsearch` once.
 
 To add the extension to your own image, copy the three groups of files out of ours:
 

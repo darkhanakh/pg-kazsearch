@@ -1,6 +1,30 @@
 ARG PG_MAJOR=18
-FROM postgres:${PG_MAJOR}
+
+# ── postgres + pg_kazsearch: tags 16, 17, 18, 19, latest ────────────────
+FROM postgres:${PG_MAJOR} AS stemmer
 
 ARG PG_MAJOR
 COPY debs/postgresql-${PG_MAJOR}-pg-kazsearch_*.deb /tmp/pg_kazsearch.deb
 RUN dpkg -i /tmp/pg_kazsearch.deb && rm /tmp/pg_kazsearch.deb
+
+# ── pg_textsearch build ─────────────────────────────────────────────────
+FROM postgres:${PG_MAJOR} AS textsearch
+
+ARG PG_MAJOR
+ARG PG_TEXTSEARCH_REF
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates gcc git libc6-dev make postgresql-server-dev-${PG_MAJOR} \
+    && git clone --quiet --depth 1 --branch "${PG_TEXTSEARCH_REF:?}" https://github.com/timescale/pg_textsearch /src \
+    && make -s -C /src -j"$(nproc)" \
+    && make -s -C /src install DESTDIR=/out \
+    && install -D -m 644 /src/LICENSE /out/usr/share/doc/pg_textsearch/LICENSE
+
+# ── kazakh_search() ready to use: tags 17-search, 18-search, search ─────
+FROM stemmer AS search
+
+COPY --from=textsearch /out /
+COPY docker/init-search.sql /docker-entrypoint-initdb.d/10-kazakh-search.sql
+# The sample file covers a new database, also when the user passes their own
+# flags.  CMD covers a data directory that another image created.
+RUN echo "shared_preload_libraries = 'pg_textsearch'" >> /usr/share/postgresql/postgresql.conf.sample
+CMD ["postgres", "-c", "shared_preload_libraries=pg_textsearch"]
