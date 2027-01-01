@@ -2,6 +2,12 @@
 
 Releases before 2.4.0 are described on [GitHub Releases](https://github.com/darkhanakh/pg-kazsearch/releases).
 
+## Unreleased
+
+### Added
+
+- `playground/`, the stemmer as a web page that runs without a server.
+
 ## 2.6.0
 
 **Reindex after upgrading.** About 1.5% of the words in running text get a different stem. Until you reindex, searches can miss documents that contain those words. Rebuild your `tsvector` columns, and run `kazakh_search_index` again on each table that uses `kazakh_search`. The README section "Upgrading" has the commands.
