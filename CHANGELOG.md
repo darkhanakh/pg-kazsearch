@@ -2,6 +2,13 @@
 
 Releases before 2.4.0 are described on [GitHub Releases](https://github.com/darkhanakh/pg-kazsearch/releases).
 
+## Unreleased
+
+### Changed
+
+- The stemmer takes about 24% less time per word and gives the same stems. In PostgreSQL `to_tsvector` takes 11% less. The stemmer now compares only the suffixes that end in the last letter of a word.
+- In the Rust library, `LayerDef` is built with `LayerDef::new`.
+
 ## 2.7.0
 
 Every stem is the same as in 2.6.0, so there is nothing to reindex. When you upgrade from an older version, follow the notes of 2.6.0. Run `ALTER EXTENSION pg_kazsearch UPDATE`, then reconnect.
