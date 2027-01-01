@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
-"""Compare this project with the Kazakh stemmers that existed before it, on KazQAD.
+"""Compare this project with other open-source Kazakh stemmers, on KazQAD.
 
 Same passages, questions, tokenizer, stopwords and BM25 as eval/run_kazqad.py.
-Only the stemmer changes.  The earlier options are
+Only the stemmer changes.  The other options are
 
   PHP, 2015            iborodikhin/stemmer-kaz, a list of endings
   Elasticsearch, 2018  gm-soft/Kazakh-Stemmer-Elasticsearch-Plugin, a list of endings
   Hunspell             taem/hunspell-kk, loaded into PostgreSQL with the ispell
                        template, as advised on pgsql-bugs in 2015
+  kazakh-stop-eval     iskander-akhmetov/kazakh-stop-eval (2026), the rule-based
+                       baseline of a paper on Kazakh library collections
 
-The two lists are downloaded at a pinned commit and applied by a Python port of
+kazakh-stop-eval is a Python file and runs as published.  The two lists are downloaded at a pinned commit and applied by a Python port of
 the original loop.  The port has to pass the test cases of the original project
 before anything is measured.  Hunspell runs inside a temporary PostgreSQL.  It
 returns several lexemes for some words (адам gives ада and адам).  Indexing all
@@ -19,6 +21,7 @@ main row keeps the shortest lexeme and the other row is reported next to it.
     just eval-prior
 """
 import argparse
+import importlib.util
 import json
 import re
 import shutil
@@ -49,11 +52,17 @@ SOURCES = {
     "kk_KZ.dic": (
         RAW + "taem/hunspell-kk/86f6eeaa0aea4b41044a191ee5ae6311770d9adb/kk_KZ.dic",
         "80090f69c0d098425020ab378084d05ec7a4a90155750faf73742cdde7088012"),
+    "kazakh_stemmer.py": (
+        RAW + "iskander-akhmetov/kazakh-stop-eval/c0657d93996f610ff82644b946fa1dac4794f62f"
+        "/scripts/kazakh_stemmer.py",
+        "1e4b350dbaba15c9ed4e886029284e93792b32b11fc406f2363fba2309b16032"),
 }
 PHP, ES, HUNSPELL = "PHP stemmer, 2015", "Elasticsearch plugin, 2018", "Hunspell in PostgreSQL"
+STOP_EVAL = "kazakh-stop-eval, 2026"
 HUNSPELL_ALL = "Hunspell, every lexeme indexed"
 OURS = {"snowball": "Snowball kazakh.sbl", "rust+lexicon": "pg_kazsearch"}
-ORDER = ("no stemming", HUNSPELL, PHP, ES, HUNSPELL_ALL, *OURS.values())
+OTHERS = (HUNSPELL, PHP, ES, STOP_EVAL)
+ORDER = ("no stemming", *OTHERS, HUNSPELL_ALL, *OURS.values())
 VOWELS = set("аәоөұүыіеиуёэюя")
 # Both lists spell some endings with the Latin letters i and c, which never match Kazakh text.
 CYRILLIC = str.maketrans("ic", "іс")
@@ -118,6 +127,14 @@ def list_stemmers():
             ES: es_stemmer([e.translate(CYRILLIC) for e in java])}
 
 
+def stop_eval_stemmer():
+    spec = importlib.util.spec_from_file_location("kazakh_stemmer", CACHE / "kazakh_stemmer.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    # Its stem_text() replaces ё before it stems a word.
+    return lambda word: module.stem_word(word.replace("ё", "е"))
+
+
 def hunspell_lexemes(words):
     """Every lexeme that PostgreSQL's ispell template returns.  An unknown word stays whole."""
     import pgserver
@@ -171,7 +188,7 @@ def main():
     ap.add_argument("--out", default=str(K.ROOT / "eval" / "results" / "prior_stemmers.json"))
     args = ap.parse_args()
     fetch()
-    lists = list_stemmers()
+    stemmers = list_stemmers() | {STOP_EVAL: stop_eval_stemmer()}
     print("the ports pass the test cases of both projects")
     K.fetch_dataset()
     K.ensure_snowball_compiler()
@@ -187,7 +204,7 @@ def main():
     hunspell, known = hunspell_lexemes(words)
     systems = {"no stemming": [[w] for w in words], HUNSPELL_ALL: hunspell,
                HUNSPELL: [[min(x, key=len)] for x in hunspell]}
-    systems |= {name: [[stem(w) or w] for w in words] for name, stem in lists.items()}
+    systems |= {name: [[stem(w) or w] for w in words] for name, stem in stemmers.items()}
     systems |= {label: [[t] for t in K.stem_vocab(key, words, binary)] for key, label in OURS.items()}
 
     scores, result = {}, {"parameters": K.PRIMARY_PARAMS, "sources": {n: list(v) for n, v in SOURCES.items()},
@@ -205,7 +222,7 @@ def main():
             block["metrics"][name] = K.mean_row(scores[name][s.name])
             print(f"  {name:28s}", "  ".join(f"{m} {v:.3f}" for m, v in block["metrics"][name].items()))
         for ours in OURS.values():
-            for other in ORDER[1:4]:
+            for other in OTHERS:
                 d, lo, hi = K.paired_bootstrap(scores[ours][s.name][:, 0] - scores[other][s.name][:, 0], idx)
                 block["ndcg@10_difference"][f"{ours} - {other}"] = {"delta": d, "ci95": [lo, hi]}
                 print(f"  {ours} - {other}: {d:+.3f} [{lo:+.3f}, {hi:+.3f}]")

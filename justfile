@@ -204,7 +204,7 @@ audit-snowball: fetch-snowball
 eval-kazqad: cli
     uv run --no-project --with numpy --with scipy python eval/run_kazqad.py --out eval/results/kazqad.json
 
-# Compare with the earlier Kazakh stemmers on KazQAD (downloads them at pinned commits)
+# Compare with other Kazakh stemmers on KazQAD (downloads them at pinned commits)
 eval-prior: cli
     uv run --no-project --python 3.12 --with numpy --with scipy --with pgserver --with psycopg2-binary \
         python eval/compare_prior_stemmers.py

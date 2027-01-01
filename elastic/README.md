@@ -1,7 +1,7 @@
 # kazsearch — Kazakh Stemmer for Elasticsearch
 
 Analysis plugin that adds a `kazsearch_stem` token filter for Kazakh full-text search.  
-It strips suffixes with a breadth-first search and checks vowel harmony at each step. An earlier plugin, [Kazakh-Stemmer-Elasticsearch-Plugin](https://github.com/gm-soft/Kazakh-Stemmer-Elasticsearch-Plugin) (2018), supports Elasticsearch 5.6. The [main README](../README.md#against-the-earlier-kazakh-stemmers) compares the two.
+It strips suffixes with a breadth-first search and checks vowel harmony at each step. An earlier plugin, [Kazakh-Stemmer-Elasticsearch-Plugin](https://github.com/gm-soft/Kazakh-Stemmer-Elasticsearch-Plugin) (2018), supports Elasticsearch 5.6. The [main README](../README.md#against-other-kazakh-stemmers) compares the two.
 
 ## Compatibility
 
