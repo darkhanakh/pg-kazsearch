@@ -4,6 +4,7 @@ pub mod lexicon;
 pub mod explore;
 pub mod script;
 pub mod kbfold;
+pub mod cache;
 
 use explore::ExploreResult;
 use kbfold::Input;

@@ -2,6 +2,12 @@
 
 Releases before 2.4.0 are described on [GitHub Releases](https://github.com/darkhanakh/pg-kazsearch/releases).
 
+## Unreleased
+
+### Changed
+
+- Indexing is about twice as fast, and every stem stays the same, so there is nothing to reindex. On 200,000 Wikipedia passages `kazakh_search_index` takes 9.9 s instead of 21.0 s. Each connection remembers recent words in a table of at most 1 MB.
+
 ## 2.6.0
 
 **Reindex after upgrading.** About 1.5% of the words in running text get a different stem. Until you reindex, searches can miss documents that contain those words. Rebuild your `tsvector` columns, and run `kazakh_search_index` again on each table that uses `kazakh_search`. The README section "Upgrading" has the commands.
