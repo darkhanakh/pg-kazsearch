@@ -1,0 +1,8 @@
+-- Upgrade pg_kazsearch 2.6.0 -> 2.7.0
+--
+-- No SQL-object changes in this release.  Stemming is faster and the dictionary
+-- takes less memory, both inside the shared library.
+--
+-- Stemmer output did not change, so nothing has to be reindexed when coming from
+-- 2.6.0.  When coming from an older version, see the "Upgrading" section of the
+-- README.

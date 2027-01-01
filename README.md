@@ -21,6 +21,8 @@
 
 ---
 
+**[Try it in the browser](https://darkhanakh.github.io/pg-kazsearch/)** with your own text. Nothing to install, and the text stays on your computer.
+
 Kazakh is agglutinative. One word stacks several suffixes, and each suffix changes shape to match the vowels and the last consonant before it. `мектептерімізде` ("in our schools") is `мектеп` + plural + possessive + locative, and a reader searching for `мектеп` expects to find it. PostgreSQL and Elasticsearch ship no Kazakh stemmer, so without one every inflected form is a different index term and most human queries miss.
 
 pg_kazsearch is that stemmer. On 132 human-written queries over 2,999 news articles, PostgreSQL Recall@10 is 0.547 with the stemmer and 0.187 without it on one index, and MRR@10 is 0.737 against 0.420 (`eval/results/report.json`, measured on `main`). On [KazQAD](https://github.com/IS2AI/KazQAD), an independent benchmark of 1,929 university-entrance exam questions judged against 825,309 Kazakh Wikipedia passages, it raises BM25 nDCG@10 from 0.219 to 0.288 (paired 95% CI +0.056 to +0.081, `eval/results/kazqad.json`).
@@ -42,12 +44,12 @@ SELECT ts_lexize('pg_kazsearch_dict', 'алмаларымыздағы');
 - `elastic/`, the Elasticsearch analysis plugin. The Java side is a Lucene `TokenFilter` that calls the Rust library over JNI.
 - `cli/`, the `kazsearch` command for stemming, tracing a parse, and benchmarking without a database.
 - `snowball/kazakh.sbl`, a dictionary-free Kazakh algorithm in the Snowball language, for engines that cannot load a native library.
-- `playground/`, a page that runs the stemmer in the browser with WebAssembly. It searches a text that you paste and shows the parts of each word. `just playground` builds it.
+- `playground/`, [the page](https://darkhanakh.github.io/pg-kazsearch/) that runs the stemmer in the browser with WebAssembly. It searches a text that you paste and shows the parts of each word. `just playground` builds it.
 - `examples/rerank.py`, BM25 in PostgreSQL followed by a cross-encoder.
 - `examples/hybrid-search.sql`, BM25 with [pg_textsearch](https://github.com/timescale/pg_textsearch) and dense vectors with [pgvector](https://github.com/pgvector/pgvector) fused in one SQL statement.
 - `eval/`, the corpus loader, the human-judged query sets, the KazQAD and Kaz-RAG harnesses, and the scripts that produce every number and chart in this file.
 
-[CHANGELOG.md](CHANGELOG.md) lists what each release changes. The numbers in this file are measured with the stemmer in v2.4.0, except where a section names another version. With the default settings, v2.5.0 gives the same stems. v2.6.0 changes about 1.5% of running words and scores +0.003 nDCG@10 on the KazQAD test questions (see the changelog).
+[CHANGELOG.md](CHANGELOG.md) lists what each release changes. The numbers in this file are measured with the stemmer in v2.4.0, except where a section names another version. With the default settings, v2.5.0 gives the same stems. v2.6.0 changes about 1.5% of running words and scores +0.003 nDCG@10 on the KazQAD test questions (see the changelog). v2.7.0 gives the same stems as v2.6.0.
 
 ## Quickstart
 
@@ -518,8 +520,8 @@ With `kazsearch_stem`, all three forms return the same 156 articles. On tengrine
 Download the `.deb` for your PostgreSQL major from [GitHub Releases](https://github.com/darkhanakh/pg-kazsearch/releases) and install it:
 
 ```bash
-curl -LO https://github.com/darkhanakh/pg-kazsearch/releases/latest/download/postgresql-18-pg-kazsearch_2.6.0_amd64.deb
-sudo dpkg -i postgresql-18-pg-kazsearch_2.6.0_amd64.deb
+curl -LO https://github.com/darkhanakh/pg-kazsearch/releases/latest/download/postgresql-18-pg-kazsearch_2.7.0_amd64.deb
+sudo dpkg -i postgresql-18-pg-kazsearch_2.7.0_amd64.deb
 ```
 
 Then, in psql, `CREATE EXTENSION pg_kazsearch;`.
@@ -568,7 +570,7 @@ cp data/tsearch_data/kaz_stems.dict data/tsearch_data/kaz_stems.dict.verbs data/
 Elasticsearch loads a plugin only on the exact version it was built for, so each release ships one ZIP per supported version (`8.17.0`, `8.17.10`, `8.18.8`, `8.19.27`). Each ZIP bundles the native library for linux/amd64 and linux/aarch64 and the lexicon:
 
 ```bash
-bin/elasticsearch-plugin install https://github.com/darkhanakh/pg-kazsearch/releases/latest/download/analysis-kazsearch-2.6.0-es8.18.8.zip
+bin/elasticsearch-plugin install https://github.com/darkhanakh/pg-kazsearch/releases/latest/download/analysis-kazsearch-2.7.0-es8.18.8.zip
 ```
 
 The plugin registers the `kazsearch_stem` token filter:
@@ -611,13 +613,13 @@ For an Elasticsearch version that has no ZIP, build one. You need a Rust toolcha
 
 ```bash
 just es-native                                          # Rust cdylib into the plugin resources
-just es-build                                           # elastic/java/build/distributions/analysis-kazsearch-2.6.0.zip
+just es-build                                           # elastic/java/build/distributions/analysis-kazsearch-2.7.0.zip
 cd elastic/java && gradle bundlePlugin -PesVersion=8.18.8   # stamp a specific ES version
 ```
 
 ### Upgrading
 
-A stemmer upgrade changes the output for some words. Rows indexed by the old version keep the old stems while new queries get the new ones, so the two sides stop matching for exactly the words the upgrade changed. Reindex after every upgrade.
+A stemmer upgrade changes the output for some words. Rows indexed by the old version keep the old stems while new queries get the new ones, so the two sides stop matching for exactly the words the upgrade changed. Reindex after every upgrade, unless the [changelog](CHANGELOG.md) says that the stems stay the same. The upgrade from 2.6.0 to 2.7.0 needs no reindex.
 
 PostgreSQL, after installing the new package:
 
