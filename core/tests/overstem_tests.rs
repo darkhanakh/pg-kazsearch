@@ -408,3 +408,18 @@ fn t_initial_case_endings_require_a_t_allomorph_base() {
     assert_eq!(stem("кітаптың", &cfg), "кітап");
     assert_eq!(stem("аттан", &cfg), "ат");
 }
+
+/// A verb may pass through a dictionary noun: жазба "a record" is not the root
+/// of жазбаған "did not write".
+#[test]
+fn negated_and_passive_verbs_still_reach_the_verb_root() {
+    let cfg = cfg_with_verbs(
+        &["жаз", "жазба", "жазыл", "көр", "көрме", "өткіз", "өт", "қатыс", "қат"],
+        &["жаз", "жазыл", "көр", "өткіз", "өт", "қатыс", "қат"],
+    );
+    assert_eq!(stem("жазбаған", &cfg), "жаз");
+    assert_eq!(stem("көрмейтін", &cfg), "көр");
+    assert_eq!(stem("жазылған", &cfg), "жаз");
+    assert_eq!(stem("өткізді", &cfg), "өткіз");
+    assert_eq!(stem("қатысып", &cfg), "қатыс");
+}
