@@ -2,17 +2,17 @@
 
 Releases before 2.4.0 are described on [GitHub Releases](https://github.com/darkhanakh/pg-kazsearch/releases).
 
-## Unreleased
+## 2.6.0
 
-**Reindex after upgrading.** About 1.5% of the words in running text get a different stem.
+**Reindex after upgrading.** About 1.5% of the words in running text get a different stem. Until you reindex, searches can miss documents that contain those words. Rebuild your `tsvector` columns, and run `kazakh_search_index` again on each table that uses `kazakh_search`. The README section "Upgrading" has the commands.
 
 ### Added
 
-- Docker tags `search`, `18-search` and `17-search`, which contain pg_textsearch, so `kazakh_search` works after one `docker run`.
+- Docker tags `search`, `18-search` and `17-search`, which contain pg_textsearch, so `kazakh_search` works after one `docker run` (#34).
 
 ### Fixed
 
-- All forms of a word now get the stem of the word itself. `салдары` gives `салдар` instead of `сал`, `адамға` gives `адам` instead of `ада`, and `сайты` gives `сайт` instead of `сай`. Before, a search for `адам` missed articles that say `адамға`. On the KazQAD test questions nDCG@10 rises from 0.288 to 0.291 (+0.0028, 95% CI +0.0006 to +0.0049).
+- All forms of a word now get the stem of the word itself. `салдары` gives `салдар` instead of `сал`, `адамға` gives `адам` instead of `ада`, and `сайты` gives `сайт` instead of `сай`. Before, a search for `адам` missed articles that say `адамға`. On the KazQAD test questions nDCG@10 rises from 0.288 to 0.291 (+0.0028, 95% CI +0.0006 to +0.0049) (#33).
 
 ## 2.5.0
 

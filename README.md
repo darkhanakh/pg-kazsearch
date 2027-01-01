@@ -46,7 +46,7 @@ SELECT ts_lexize('pg_kazsearch_dict', 'алмаларымыздағы');
 - `examples/hybrid-search.sql`, BM25 with [pg_textsearch](https://github.com/timescale/pg_textsearch) and dense vectors with [pgvector](https://github.com/pgvector/pgvector) fused in one SQL statement.
 - `eval/`, the corpus loader, the human-judged query sets, the KazQAD and Kaz-RAG harnesses, and the scripts that produce every number and chart in this file.
 
-[CHANGELOG.md](CHANGELOG.md) lists what each release changes. The numbers in this file are measured with the stemmer in v2.4.0, except where a section names another version. With the default settings, v2.5.0 gives the same stems. The unreleased version on `main` changes about 1.5% of running words and scores +0.003 nDCG@10 on the KazQAD test questions (see the changelog).
+[CHANGELOG.md](CHANGELOG.md) lists what each release changes. The numbers in this file are measured with the stemmer in v2.4.0, except where a section names another version. With the default settings, v2.5.0 gives the same stems. v2.6.0 changes about 1.5% of running words and scores +0.003 nDCG@10 on the KazQAD test questions (see the changelog).
 
 ## Quickstart
 
@@ -109,14 +109,14 @@ SELECT id, title FROM kazakh_search(NULL::articles, 'qazaqstandağy özender', 5
 - A `WHERE` clause applies after the search has picked its rows, so ask for more rows than you need when you filter.
 - Partitioned tables are not supported, and tables that inherit from the searched table are left out.
 
-The ranking is BM25 over the title and body, plus a bonus when the title and the query share words. On 132 human-judged queries over 2,999 news articles, compared with the `tsvector` query of the quickstart (`just eval-search-function`, `eval/results/kazakh_search.json`):
+The ranking is BM25 over the title and body, plus a bonus when the title and the query share words. On 132 human-judged queries over 2,999 news articles, compared with the `tsvector` query of the quickstart, with the stemmer in v2.6.0 (`just eval-search-function`, `eval/results/kazakh_search.json`):
 
 | Recall@10 | Quickstart query | `kazakh_search` | Difference (95% CI) |
 | --- | --- | --- | --- |
-| Typed properly | 0.547 | 0.663 | +0.116 [+0.069, +0.167] |
-| Typed on a Russian keyboard | 0.028 | 0.581 | +0.553 [+0.492, +0.612] |
+| Typed properly | 0.541 | 0.664 | +0.123 [+0.077, +0.174] |
+| Typed on a Russian keyboard | 0.025 | 0.595 | +0.570 [+0.509, +0.630] |
 
-The bonus was chosen on KazQAD questions, not on these queries. On the 1,929 KazQAD test questions over Kazakh Wikipedia, `kazakh_search` scores 0.316 nDCG@10 and takes a median of 8 ms.
+The bonus was chosen on KazQAD questions, not on these queries. On the 1,929 KazQAD test questions over Kazakh Wikipedia, `kazakh_search` scores 0.318 nDCG@10 and takes a median of 8 ms.
 
 ## How it works
 
@@ -517,8 +517,8 @@ With `kazsearch_stem`, all three forms return the same 156 articles. On tengrine
 Download the `.deb` for your PostgreSQL major from [GitHub Releases](https://github.com/darkhanakh/pg-kazsearch/releases) and install it:
 
 ```bash
-curl -LO https://github.com/darkhanakh/pg-kazsearch/releases/latest/download/postgresql-18-pg-kazsearch_2.5.0_amd64.deb
-sudo dpkg -i postgresql-18-pg-kazsearch_2.5.0_amd64.deb
+curl -LO https://github.com/darkhanakh/pg-kazsearch/releases/latest/download/postgresql-18-pg-kazsearch_2.6.0_amd64.deb
+sudo dpkg -i postgresql-18-pg-kazsearch_2.6.0_amd64.deb
 ```
 
 Then, in psql, `CREATE EXTENSION pg_kazsearch;`.
@@ -567,7 +567,7 @@ cp data/tsearch_data/kaz_stems.dict data/tsearch_data/kaz_stems.dict.verbs data/
 Elasticsearch loads a plugin only on the exact version it was built for, so each release ships one ZIP per supported version (`8.17.0`, `8.17.10`, `8.18.8`, `8.19.27`). Each ZIP bundles the native library for linux/amd64 and linux/aarch64 and the lexicon:
 
 ```bash
-bin/elasticsearch-plugin install https://github.com/darkhanakh/pg-kazsearch/releases/latest/download/analysis-kazsearch-2.5.0-es8.18.8.zip
+bin/elasticsearch-plugin install https://github.com/darkhanakh/pg-kazsearch/releases/latest/download/analysis-kazsearch-2.6.0-es8.18.8.zip
 ```
 
 The plugin registers the `kazsearch_stem` token filter:
@@ -610,7 +610,7 @@ For an Elasticsearch version that has no ZIP, build one. You need a Rust toolcha
 
 ```bash
 just es-native                                          # Rust cdylib into the plugin resources
-just es-build                                           # elastic/java/build/distributions/analysis-kazsearch-2.5.0.zip
+just es-build                                           # elastic/java/build/distributions/analysis-kazsearch-2.6.0.zip
 cd elastic/java && gradle bundlePlugin -PesVersion=8.18.8   # stamp a specific ES version
 ```
 
@@ -625,6 +625,8 @@ ALTER EXTENSION pg_kazsearch UPDATE;
 UPDATE articles SET title = title;   -- rewrites each row, which regenerates the STORED tsvector
 VACUUM (ANALYZE) articles;
 ```
+
+For a table that uses `kazakh_search`, run `kazakh_search_index` again with the same columns. It replaces the old indexes.
 
 If triggers fill your tsvector column, rerun the population query instead. Sessions opened before the upgrade keep the old dictionary until they reconnect.
 

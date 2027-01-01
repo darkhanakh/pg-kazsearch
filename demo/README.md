@@ -16,8 +16,8 @@ just demo          # http://localhost:3000
 | | nDCG@10 |
 | --- | --- |
 | Ordinary search | 0.237 |
-| pg_kazsearch | 0.316 |
-| Difference (95% CI) | +0.079 [+0.066, +0.092] |
+| pg_kazsearch | 0.318 |
+| Difference (95% CI) | +0.081 [+0.068, +0.094] |
 
 The weight of the title bonus was chosen on the train and validation questions, with pg_kazsearch only. The ordinary side uses the same weight.
 
