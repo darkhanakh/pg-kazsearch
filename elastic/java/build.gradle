@@ -14,7 +14,7 @@ ext.luceneVersion = "9.12.0"
 group = "io.github.darkhanakh"
 // Must match [workspace.package].version in the root Cargo.toml (single
 // source of truth for the release version).
-version = "2.5.0"
+version = "2.6.0"
 
 java {
     toolchain {
@@ -85,7 +85,7 @@ tasks.register("bundlePlugin", Zip) {
     archiveBaseName = "analysis-kazsearch"
     archiveVersion = provider { project.version }
     // Suffix the zip with the target ES version when one was requested
-    // explicitly, e.g. analysis-kazsearch-2.5.0-es8.18.8.zip. The default
+    // explicitly, e.g. analysis-kazsearch-2.6.0-es8.18.8.zip. The default
     // build keeps the plain name for local dev and the docker image.
     if (esVersionOverride) {
         archiveClassifier = "es" + esVersion

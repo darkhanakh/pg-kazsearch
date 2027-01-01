@@ -1,0 +1,9 @@
+-- Upgrade pg_kazsearch 2.5.0 -> 2.6.0
+--
+-- No SQL-object changes in this release.  The stemmer fix is inside the shared
+-- library and the dictionary file.
+--
+-- IMPORTANT: stemmer output changed for about 1.5% of the words in running
+-- text.  Rebuild stored tsvector columns, and run kazakh_search_index() again on
+-- each table that uses kazakh_search() (see the "Upgrading" section of the
+-- README), otherwise document-side and query-side stems no longer match.

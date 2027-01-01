@@ -13,7 +13,7 @@ export const copy = {
     kazakhNote: "Сөздің түбірін тауып іздейді",
     nothing: "Ештеңе табылмады",
     score:
-      "Іздеу сапасы KazQAD жинағының 1 929 сұрағы бойынша бағаланды (nDCG@10): кәдімгі іздеу — 0,237, pg_kazsearch — 0,316.",
+      "Іздеу сапасы KazQAD жинағының 1 929 сұрағы бойынша бағаланды (nDCG@10): кәдімгі іздеу — 0,237, pg_kazsearch — 0,318.",
     source: "Мәтіндер Қазақша Уикипедиядан алынған (CC BY-SA).",
     other: "English",
   },
@@ -29,7 +29,7 @@ export const copy = {
     kazakhNote: "Finds the root of each word first",
     nothing: "Nothing found",
     score:
-      "Search quality on the 1,929 KazQAD test questions (nDCG@10): 0.237 for ordinary search, 0.316 with pg_kazsearch.",
+      "Search quality on the 1,929 KazQAD test questions (nDCG@10): 0.237 for ordinary search, 0.318 with pg_kazsearch.",
     source: "Texts: Kazakh Wikipedia, CC BY-SA.",
     other: "Қазақша",
   },
