@@ -5,7 +5,7 @@ on:
   # A pull request that changes one of these builds everything and publishes
   # nothing.  Every release changes the version in build.gradle.
   pull_request:
-    paths: [.github/workflows/release.yml, docker/Dockerfile.release, elastic/java/build.gradle]
+    paths: [.github/workflows/release.yml, docker/Dockerfile.release, docker/init-search.sql, docker/test-image.sh, elastic/java/build.gradle]
 
 permissions:
   contents: write
@@ -249,22 +249,16 @@ jobs:
 
   docker:
     name: Docker / PG ${{ matrix.pg }}
-    if: github.ref_type == 'tag'
     needs: build-deb
     runs-on: ubuntu-latest
     strategy:
       matrix:
         pg: [16, 17, 18, 19]
+    env:
+      IMAGE: ghcr.io/${{ github.repository }}
+      PG: ${{ matrix.pg }}
     steps:
       - uses: actions/checkout@v4
-
-      - uses: docker/login-action@v3
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - uses: docker/setup-buildx-action@v3
 
       - uses: actions/download-artifact@v4
         with:
@@ -272,19 +266,39 @@ jobs:
           path: debs
           merge-multiple: true
 
-      - name: Build and push image
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: docker/Dockerfile.release
-          build-args: |
-            PG_MAJOR=${{ matrix.pg }}
-          push: true
-          platforms: linux/amd64
-          tags: |
-            ghcr.io/${{ github.repository }}:${{ matrix.pg }}-${{ github.ref_name }}
-            ghcr.io/${{ github.repository }}:${{ matrix.pg }}
-            ${{ matrix.pg == '18' && format('ghcr.io/{0}:latest', github.repository) || '' }}
+      - name: Build and test the images
+        run: |
+          ref=$(sed -n 's/^ARG PG_TEXTSEARCH_REF=//p' docker/Dockerfile)
+          build() {
+            docker build -f docker/Dockerfile.release --platform linux/amd64 --target "$1" \
+              --build-arg PG_MAJOR="$PG" --build-arg PG_TEXTSEARCH_REF="$ref" -t "$1:$PG" .
+          }
+          build stemmer
+          docker/test-image.sh "stemmer:$PG" stemmer
+          # pg_textsearch supports PostgreSQL 17 and 18.
+          if [ "$PG" = 17 ] || [ "$PG" = 18 ]; then
+            build search
+            docker/test-image.sh "search:$PG" search "stemmer:$PG"
+          fi
+
+      - name: Push the images
+        if: github.ref_type == 'tag'
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          push() {
+            docker tag "$1:$PG" "$IMAGE:$2"
+            docker push "$IMAGE:$2"
+          }
+          push stemmer "$PG-$GITHUB_REF_NAME"
+          push stemmer "$PG"
+          if [ "$PG" = 18 ]; then push stemmer latest; fi
+          if docker image inspect "search:$PG" >/dev/null 2>&1; then
+            push search "$PG-search-$GITHUB_REF_NAME"
+            push search "$PG-search"
+            if [ "$PG" = 18 ]; then push search search; fi
+          fi
 
   pgxn:
     name: Publish to PGXN
