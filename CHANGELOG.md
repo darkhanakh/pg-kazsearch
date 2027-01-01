@@ -2,6 +2,12 @@
 
 Releases before 2.4.0 are described on [GitHub Releases](https://github.com/darkhanakh/pg-kazsearch/releases).
 
+## Unreleased
+
+### Added
+
+- Docker tags `search`, `18-search` and `17-search`, which contain pg_textsearch, so `kazakh_search` works after one `docker run`.
+
 ## 2.5.0
 
 If you use `keyboard = restore`, reindex after upgrading. The default `keyboard = exact` gives the same stems as 2.4.0.
