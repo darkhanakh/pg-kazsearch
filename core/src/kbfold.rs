@@ -12,9 +12,9 @@
 //! "is this restoration safe?" question lives in `admissible`, and the eval
 //! script `eval/measure_keyboard_fold.py` measures its consequences.
 
-use std::collections::HashMap;
+use std::borrow::Cow;
 
-use crate::lexicon::{LexStem, Lexicon};
+use crate::lexicon::{hash, LexStem, Lexicon, Table};
 use crate::text::{count_strong_syllables, is_glide, is_vocalic, strong_vowel_class};
 use crate::{stem_cyrillic, StemConfig, MAX_STEM_BYTES};
 
@@ -77,7 +77,7 @@ pub fn fold(s: &str) -> String {
 }
 
 /// Text in keyboard-folded space. Only `fold_into` builds one, so
-/// `FoldIndex::lookup` cannot be handed unfolded text.
+/// [`lookup`] cannot be handed unfolded text.
 #[derive(Copy, Clone, Debug)]
 struct Folded<'a>(&'a str);
 
@@ -127,41 +127,48 @@ enum SurfaceKind {
     Elided,
 }
 
-fn surfaces(entry: &str) -> Vec<(SurfaceKind, String)> {
-    let chars: Vec<char> = entry.chars().collect();
-    let mut out = vec![(SurfaceKind::Citation, entry.to_string())];
-    if let [.., prev, last] = chars[..] {
-        let voiced = match last {
-            'п' => Some('б'),
-            'қ' => Some('ғ'),
-            // apply_mutation refuses г→к after rounded vowels, so that
-            // surface would never stem back to the entry.
-            'к' if !matches!(prev, 'о' | 'ө' | 'ұ' | 'ү' | 'у') => Some('г'),
-            _ => None,
+impl SurfaceKind {
+    const ALL: [SurfaceKind; 3] = [SurfaceKind::Citation, SurfaceKind::Mutated, SurfaceKind::Elided];
+
+    /// `entry` in this form, when it has one.
+    fn surface(self, entry: &str) -> Option<Cow<'_, str>> {
+        let mut from_end = entry.char_indices().rev();
+        let (last_at, last) = match self {
+            SurfaceKind::Citation => return Some(Cow::Borrowed(entry)),
+            _ => from_end.next()?,
         };
-        if let Some(v) = voiced {
-            let mut s: String = chars[..chars.len() - 1].iter().collect();
-            s.push(v);
-            out.push((SurfaceKind::Mutated, s));
-        }
+        let (prev_at, prev) = from_end.next()?;
+        let (cut, end) = match self {
+            SurfaceKind::Mutated => match last {
+                'п' => (last_at, 'б'),
+                'қ' => (last_at, 'ғ'),
+                // apply_mutation refuses г→к after rounded vowels, so that
+                // surface would never stem back to the entry.
+                'к' if !matches!(prev, 'о' | 'ө' | 'ұ' | 'ү' | 'у') => (last_at, 'г'),
+                _ => return None,
+            },
+            _ => {
+                let elides = matches!(last, 'н' | 'з') && matches!(prev, 'ы' | 'і') && prev_at > 0;
+                if !elides {
+                    return None;
+                }
+                (prev_at, last)
+            }
+        };
+        let mut surface = String::with_capacity(cut + end.len_utf8());
+        surface.push_str(&entry[..cut]);
+        surface.push(end);
+        Some(Cow::Owned(surface))
     }
-    if let [.., _, vowel, last] = chars[..] {
-        if matches!(last, 'н' | 'з') && matches!(vowel, 'ы' | 'і') {
-            let mut s: String = chars[..chars.len() - 2].iter().collect();
-            s.push(last);
-            out.push((SurfaceKind::Elided, s));
-        }
-    }
-    out
 }
 
 /// A lexicon entry as it may appear at the front of a typed token.
 #[derive(Clone, Debug)]
-pub(crate) struct Anchor {
+struct Anchor<'a> {
     /// Citation form: what a restoration ultimately claims.
-    entry: Box<str>,
+    entry: &'a str,
     /// Proper spelling of the prefix as it appears in the word.
-    surface: Box<str>,
+    surface: Cow<'a, str>,
     kind: SurfaceKind,
     /// Harmony class the suffix tail must follow. `None` = glide-only
     /// surface, try both.
@@ -169,7 +176,7 @@ pub(crate) struct Anchor {
     strong_syllables: u8,
 }
 
-impl Anchor {
+impl Anchor<'_> {
     /// The candidate-3 `align` rule: a Kazakh letter the user did type is
     /// never overridden, it must equal the anchor's letter at that position.
     fn agrees_with(&self, typed: &str) -> bool {
@@ -181,52 +188,62 @@ impl Anchor {
 }
 
 /// fold(surface) → anchors. Derived from the lexicon's entry set, owned by
-/// [`Lexicon`], never constructed by callers.
+/// [`Lexicon`], never constructed by callers. A value is the position of an entry
+/// and its `SurfaceKind`. The anchor is worked out when a lookup finds it.
 #[derive(Clone, Debug, Default)]
-pub struct FoldIndex {
-    by_fold: HashMap<Box<str>, Box<[Anchor]>>,
+pub(crate) struct FoldIndex {
+    table: Table,
 }
 
 impl FoldIndex {
-    pub(crate) fn build<'a>(entries: impl Iterator<Item = &'a String>) -> Self {
-        let mut buckets: HashMap<Box<str>, Vec<Anchor>> = HashMap::new();
-        for entry in entries {
-            for (kind, surface) in surfaces(entry) {
-                let anchor = Anchor {
-                    entry: entry.as_str().into(),
-                    back: strong_vowel_class(&surface),
-                    strong_syllables: count_strong_syllables(entry).min(u8::MAX as i32) as u8,
-                    kind,
-                    surface: surface.as_str().into(),
-                };
-                buckets.entry(fold(&surface).into()).or_default().push(anchor);
+    pub(crate) fn build(lex: &Lexicon) -> Self {
+        let mut values = Vec::with_capacity(lex.len() * 3 / 2);
+        for position in lex.entry_positions() {
+            for kind in SurfaceKind::ALL {
+                let mut buf = [0u8; MAX_STEM_BYTES];
+                let surface = kind.surface(lex.entry(position));
+                if let Some(folded) = surface.as_deref().and_then(|s| fold_into(s, &mut buf)) {
+                    values.push((hash(folded.0), position << 2 | kind as u32));
+                }
             }
         }
-        let by_fold = buckets
-            .into_iter()
-            .map(|(key, mut anchors)| {
-                anchors.sort_by(|a, b| (&a.entry, a.kind).cmp(&(&b.entry, b.kind)));
-                (key, anchors.into_boxed_slice())
+        let mut table = Table::with_capacity(values.len());
+        for (hash, value) in values {
+            table.insert(hash, value);
+        }
+        Self { table }
+    }
+}
+
+/// The entries that `key` may start with, in a fixed order.
+fn lookup<'a>(lex: &'a Lexicon, key: Folded<'_>) -> Vec<Anchor<'a>> {
+    let mut anchors: Vec<Anchor<'a>> = lex
+        .fold_index()
+        .table
+        .find(hash(key.0))
+        .filter_map(|value| {
+            let entry = lex.entry(value >> 2);
+            let kind = SurfaceKind::ALL[(value & 3) as usize];
+            let surface = kind.surface(entry)?;
+            surface.chars().map(fold_char).eq(key.0.chars()).then(|| Anchor {
+                entry,
+                back: strong_vowel_class(&surface),
+                strong_syllables: count_strong_syllables(entry).min(u8::MAX as i32) as u8,
+                kind,
+                surface,
             })
-            .collect();
-        Self { by_fold }
-    }
+        })
+        .collect();
+    anchors.sort_by_key(|a| (a.entry, a.kind));
+    anchors
+}
 
-    fn lookup(&self, key: Folded<'_>) -> &[Anchor] {
-        self.by_fold.get(key.0).map_or(&[], |a| a)
-    }
-
-    /// Citation entries whose fold equals the whole token and that agree
-    /// with every Kazakh letter the user did type.
-    fn whole_token<'s>(
-        &'s self,
-        word: &'s str,
-        folded: Folded<'s>,
-    ) -> impl Iterator<Item = &'s Anchor> + 's {
-        self.lookup(folded)
-            .iter()
-            .filter(move |a| a.kind == SurfaceKind::Citation && &*a.entry != word && a.agrees_with(word))
-    }
+/// Citation entries whose fold equals the whole token and that agree
+/// with every Kazakh letter the user did type.
+fn whole_token<'a>(lex: &'a Lexicon, word: &str, folded: Folded<'_>) -> Vec<Anchor<'a>> {
+    let mut anchors = lookup(lex, folded);
+    anchors.retain(|a| a.kind == SurfaceKind::Citation && a.entry != word && a.agrees_with(word));
+    anchors
 }
 
 /// Why a restored spelling is believed. Computed by [`candidates`], judged
@@ -295,9 +312,7 @@ fn has_impossible_ending(word: &str, lex: &Lexicon) -> bool {
     let participle = ["ган", "ген", "кан", "кен"].iter().any(|p| stem.ends_with(p));
     folded_genitive
         && !participle
-        && !lex
-            .fold_index()
-            .lookup(folded.prefix(stem.len()))
+        && !lookup(lex, folded.prefix(stem.len()))
             .iter()
             .any(|a| a.agrees_with(&word[..stem.len()]) && !(lex.has_verb_set() && lex.is_verb_root(&a.entry)))
 }
@@ -369,7 +384,6 @@ fn candidates(word: &str, input: Input, lex: &Lexicon, out: &mut Vec<Candidate>)
         Some(f) => f,
         None => return,
     };
-    let index = lex.fold_index();
     let input_has_kazakh = input.has_kazakh(word);
     let impossible = has_impossible_ending(word, lex);
     let boundaries: Vec<usize> = word
@@ -381,7 +395,7 @@ fn candidates(word: &str, input: Input, lex: &Lexicon, out: &mut Vec<Candidate>)
     let mut tails = Vec::with_capacity(2);
     for &k in boundaries.iter().rev() {
         let typed = &word[..k];
-        for anchor in index.lookup(folded.prefix(k)) {
+        for anchor in lookup(lex, folded.prefix(k)) {
             if !anchor.agrees_with(typed) {
                 continue;
             }
@@ -502,7 +516,7 @@ fn try_whole_token(
     let mut buf = [0u8; MAX_STEM_BYTES];
     let folded = fold_into(word, &mut buf)?;
     let input_has_kazakh = input.has_kazakh(word);
-    let admitted = lex.fold_index().whole_token(word, folded).filter(|a| {
+    let admitted = whole_token(lex, word, folded).into_iter().filter(|a| {
         admissible(&Evidence {
             lexical: true,
             anchor_strong_syllables: a.strong_syllables,
@@ -709,7 +723,7 @@ mod tests {
 
     #[test]
     fn surfaces_follow_engine_alternations() {
-        let kinds = |e: &str| surfaces(e).into_iter().map(|(_, s)| s).collect::<Vec<_>>();
+        let kinds = |e: &str| SurfaceKind::ALL.iter().filter_map(|k| k.surface(e)).map(Cow::into_owned).collect::<Vec<_>>();
         assert_eq!(kinds("шаруашылық"), vec!["шаруашылық", "шаруашылығ"]);
         assert_eq!(kinds("мұрын"), vec!["мұрын", "мұрн"]);
         assert_eq!(kinds("кітап"), vec!["кітап", "кітаб"]);

@@ -2,6 +2,12 @@
 
 Releases before 2.4.0 are described on [GitHub Releases](https://github.com/darkhanakh/pg-kazsearch/releases).
 
+## Unreleased
+
+### Changed
+
+- A connection needs less memory for the dictionary: 0.7 MB instead of 1.9 MB, and with `keyboard = restore`, which `kazakh_search` uses, 1.0 MB instead of 10 MB. Its first search takes 5 ms instead of 23 ms. Every stem stays the same.
+
 ## 2.6.0
 
 **Reindex after upgrading.** About 1.5% of the words in running text get a different stem. Until you reindex, searches can miss documents that contain those words. Rebuild your `tsvector` columns, and run `kazakh_search_index` again on each table that uses `kazakh_search`. The README section "Upgrading" has the commands.
