@@ -38,7 +38,16 @@ pub fn lower_kazakh(word: &str) -> String {
     lowered.nfc().collect()
 }
 
+/// Lowercase Kazakh letters. They are in NFC and have no case mapping, so a word
+/// made of them needs no normalization.
+fn is_plain_kazakh(ch: char) -> bool {
+    matches!(ch, 'а'..='я' | 'ё' | 'ә' | 'ғ' | 'қ' | 'ң' | 'ө' | 'ұ' | 'ү' | 'һ' | 'і')
+}
+
 pub fn analyze_input(word: &str) -> InputAnalysis {
+    if !word.is_empty() && word.chars().all(is_plain_kazakh) {
+        return InputAnalysis { lowered: word.to_string(), class: ScriptClass::Cyrillic, latin: None };
+    }
     let lowered = lower_kazakh(word);
     let class = classify_script(&lowered);
     let latin = if class == ScriptClass::Latin {

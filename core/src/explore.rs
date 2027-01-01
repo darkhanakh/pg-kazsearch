@@ -1,4 +1,4 @@
-use std::collections::{HashSet, VecDeque};
+use std::collections::VecDeque;
 
 use crate::lexicon::Lexicon;
 use crate::rules::*;
@@ -85,6 +85,32 @@ fn penalty_flags_at(word: &str, len: usize) -> u8 {
     }
 
     f
+}
+
+/// States already queued. A word reaches a few dozen of them, and scanning that
+/// many integers is faster than hashing them.
+struct Visited(Vec<u64>);
+
+impl Visited {
+    /// Returns false when `key` was there already.
+    fn insert(&mut self, key: u64) -> bool {
+        let new = !self.0.contains(&key);
+        if new {
+            self.0.push(key);
+        }
+        new
+    }
+}
+
+/// `word.ends_with(suffix)` for a suffix from the rule tables. Nearly all of them
+/// differ in the last letter, which is two bytes in UTF-8, so that is compared
+/// first and without a call to memcmp.
+#[inline]
+fn ends_with_suffix(word: &str, suffix: &str) -> bool {
+    let (w, s) = (word.as_bytes(), suffix.as_bytes());
+    let (n, m) = (w.len(), s.len());
+    debug_assert!(m >= 2);
+    n >= m && w[n - 1] == s[m - 1] && w[n - 2] == s[m - 2] && w.ends_with(s)
 }
 
 fn visit_key(len: i32, state_idx: i32, steps: i32) -> u64 {
@@ -584,8 +610,8 @@ pub fn explore_track_best(
     // depth at 16; clamp here so any StemConfig consumer gets sane pruning.
     let max_steps = cfg.max_steps.clamp(1, 16);
 
-    let mut queue: VecDeque<ExploreState> = VecDeque::with_capacity(1024);
-    let mut visit: HashSet<u64> = HashSet::with_capacity(4096);
+    let mut queue: VecDeque<ExploreState> = VecDeque::with_capacity(32);
+    let mut visit = Visited(Vec::with_capacity(64));
 
     let mut best_scored = Candidate {
         len: len as i32,
@@ -684,7 +710,7 @@ pub fn explore_track_best(
             if sfx_bytes == 0 || sfx_bytes >= st_len {
                 continue;
             }
-            if !word[..st_len].ends_with(rule.suffix) {
+            if !ends_with_suffix(&word[..st_len], rule.suffix) {
                 continue;
             }
             if root_lex.is_some_and(|lex| !strips_from_root(layer.layer_id, rule.suffix, &word[..st_len], lex)) {
