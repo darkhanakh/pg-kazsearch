@@ -30,6 +30,8 @@ pg_kazsearch-*.zip
 target/
 target-linux/
 
+playground/dist/
+
 # Elasticsearch plugin build artifacts
 elastic/java/build/
 elastic/java/.gradle/
