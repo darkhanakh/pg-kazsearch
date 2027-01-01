@@ -39,6 +39,38 @@ pub struct LayerDef {
     pub layer_id: i32,
     pub repeat: bool,
     pub kind: i32, // 1=nominal_inf, 2=verbal_inf, 3=deriv
+    /// For each value of the low six bits of a last byte, the rules whose suffix
+    /// ends in it. Bit `i` stands for `rules[i]`. In UTF-8 those bits tell nearly
+    /// all Kazakh letters apart.
+    by_last_byte: [u64; 64],
+}
+
+impl LayerDef {
+    /// Panics, at compile time for a `static`, when there are more than 64 rules or
+    /// a suffix is empty.
+    pub const fn new(rules: &'static [SuffixRule], layer_id: i32, repeat: bool, kind: i32) -> Self {
+        assert!(rules.len() <= u64::BITS as usize);
+        let mut by_last_byte = [0; 64];
+        let mut i = 0;
+        while i < rules.len() {
+            let suffix = rules[i].suffix.as_bytes();
+            by_last_byte[(suffix[suffix.len() - 1] & 63) as usize] |= 1 << i;
+            i += 1;
+        }
+        Self { rules, layer_id, repeat, kind, by_last_byte }
+    }
+
+    /// The rules whose suffix may end `word`, in the order of the table. The caller
+    /// still has to compare the whole suffix.
+    pub(crate) fn rules_for(&self, word: &str) -> impl Iterator<Item = &'static SuffixRule> {
+        let rules = self.rules;
+        let mut left = word.as_bytes().last().map_or(0, |byte| self.by_last_byte[(byte & 63) as usize]);
+        std::iter::from_fn(move || {
+            let rule = rules.get(left.trailing_zeros() as usize)?;
+            left &= left - 1;
+            Some(rule)
+        })
+    }
 }
 
 macro_rules! sfx {
@@ -132,18 +164,18 @@ static VVOICE_RULES: &[SuffixRule] = &[
 ];
 
 pub static NOUN_LAYERS: &[LayerDef] = &[
-    LayerDef { rules: PRED_RULES, layer_id: LAYER_PRED, repeat: false, kind: 1 },
-    LayerDef { rules: CASE_RULES, layer_id: LAYER_CASE, repeat: false, kind: 1 },
-    LayerDef { rules: POSS_RULES, layer_id: LAYER_POSS, repeat: false, kind: 1 },
-    LayerDef { rules: PLUR_RULES, layer_id: LAYER_PLUR, repeat: false, kind: 1 },
-    LayerDef { rules: DERIV_RULES, layer_id: LAYER_DERIV, repeat: true, kind: 3 },
+    LayerDef::new(PRED_RULES, LAYER_PRED, false, 1),
+    LayerDef::new(CASE_RULES, LAYER_CASE, false, 1),
+    LayerDef::new(POSS_RULES, LAYER_POSS, false, 1),
+    LayerDef::new(PLUR_RULES, LAYER_PLUR, false, 1),
+    LayerDef::new(DERIV_RULES, LAYER_DERIV, true, 3),
 ];
 
 pub static VERB_LAYERS: &[LayerDef] = &[
-    LayerDef { rules: VPERSON_RULES, layer_id: LAYER_VPERSON, repeat: false, kind: 2 },
-    LayerDef { rules: VTENSE_RULES, layer_id: LAYER_VTENSE, repeat: false, kind: 2 },
-    LayerDef { rules: VNEG_RULES, layer_id: LAYER_VNEG, repeat: false, kind: 2 },
-    LayerDef { rules: VVOICE_RULES, layer_id: LAYER_VVOICE, repeat: true, kind: 2 },
+    LayerDef::new(VPERSON_RULES, LAYER_VPERSON, false, 2),
+    LayerDef::new(VTENSE_RULES, LAYER_VTENSE, false, 2),
+    LayerDef::new(VNEG_RULES, LAYER_VNEG, false, 2),
+    LayerDef::new(VVOICE_RULES, LAYER_VVOICE, true, 2),
 ];
 
 pub static POSS_VOWEL_SUFFIXES: &[&str] = &[
@@ -171,4 +203,23 @@ pub fn is_nominal_suffix_chain(tail: &str) -> bool {
             })
     }
     walk(tail, 0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The order matters, because the first of two equal candidates wins.
+    #[test]
+    fn the_letter_index_misses_no_rule_and_keeps_the_order() {
+        let suffixes = NOUN_LAYERS.iter().chain(VERB_LAYERS).flat_map(|layer| layer.rules).map(|rule| rule.suffix);
+        let words = suffixes.flat_map(|suffix| [suffix.to_string(), format!("бала{suffix}")]);
+        for word in words.chain(["", "a", "бала", "көз", "ғ", "😀"].map(String::from)) {
+            for layer in NOUN_LAYERS.iter().chain(VERB_LAYERS) {
+                let all: Vec<&str> = layer.rules.iter().map(|r| r.suffix).filter(|s| word.ends_with(s)).collect();
+                let indexed: Vec<&str> = layer.rules_for(&word).map(|r| r.suffix).filter(|s| word.ends_with(s)).collect();
+                assert_eq!(all, indexed, "{word} in layer {}", layer.layer_id);
+            }
+        }
+    }
 }

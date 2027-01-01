@@ -102,19 +102,6 @@ impl Visited {
     }
 }
 
-/// `word.ends_with(suffix)` for a suffix from the rule tables. Nearly all of them
-/// differ in the last letter, which is two bytes in UTF-8, so that is compared
-/// first and without a call to memcmp.
-#[inline]
-fn ends_with_suffix(word: &str, suffix: &str) -> bool {
-    let (w, s) = (word.as_bytes(), suffix.as_bytes());
-    let (n, m) = (w.len(), s.len());
-    if m < 2 {
-        return w.ends_with(s);
-    }
-    n >= m && w[n - 1] == s[m - 1] && w[n - 2] == s[m - 2] && w.ends_with(s)
-}
-
 fn visit_key(len: i32, state_idx: i32, steps: i32) -> u64 {
     ((len as u64) << 32) | (((state_idx as u16) as u64) << 16) | ((steps as u16) as u64)
 }
@@ -706,13 +693,13 @@ pub fn explore_track_best(
         }
 
         // Option 2: strip a matching suffix
-        for rule in layer.rules.iter() {
+        let st_len = st.len as usize;
+        for rule in layer.rules_for(&word[..st_len]) {
             let sfx_bytes = rule.suffix.len();
-            let st_len = st.len as usize;
-            if sfx_bytes == 0 || sfx_bytes >= st_len {
+            if sfx_bytes >= st_len {
                 continue;
             }
-            if !ends_with_suffix(&word[..st_len], rule.suffix) {
+            if !word[..st_len].ends_with(rule.suffix) {
                 continue;
             }
             if root_lex.is_some_and(|lex| !strips_from_root(layer.layer_id, rule.suffix, &word[..st_len], lex)) {
@@ -760,18 +747,4 @@ pub fn explore_track_best(
     }
 
     ExploreResult { best_scored, best_lexhit }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::ends_with_suffix;
-
-    #[test]
-    fn the_quick_suffix_check_agrees_with_ends_with() {
-        for word in ["", "a", "ба", "балаa", "кітаптар", "тар"] {
-            for suffix in ["a", "а", "тар", "птар", "кітаптар", "лар", "ә"] {
-                assert_eq!(ends_with_suffix(word, suffix), word.ends_with(suffix), "{word} {suffix}");
-            }
-        }
-    }
 }
