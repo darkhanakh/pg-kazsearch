@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="kk">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Қазақша сөз іздеу · pg_kazsearch</title>
+    <meta
+      name="description"
+      content="Мәтіннен қазақша сөз іздеп көріңіз. pg_kazsearch сөздің түбірін тауып іздейді."
+    />
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="style.css" />
+    <script type="module" src="app.js"></script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1 data-t="title"></h1>
+        <button type="button" id="language" class="link"></button>
+      </header>
+      <p class="muted" data-t="intro"></p>
+
+      <input id="query" type="search" autocomplete="off" spellcheck="false" disabled />
+      <div id="examples" class="row"></div>
+
+      <dl id="counts" aria-live="polite">
+        <div>
+          <dt data-t="plain"></dt>
+          <dd id="plain">–</dd>
+        </div>
+        <div>
+          <dt>pg_kazsearch</dt>
+          <dd id="stemmed">–</dd>
+        </div>
+      </dl>
+
+      <p id="status" role="status" data-t="loading"></p>
+      <div id="text" lang="kk" hidden></div>
+      <textarea id="editor" lang="kk" rows="9" hidden></textarea>
+      <div class="row between">
+        <p id="hint" class="muted" data-t="hint"></p>
+        <button type="button" id="edit" disabled></button>
+      </div>
+
+      <section id="word" aria-live="polite" hidden></section>
+
+      <footer class="muted">
+        <p data-t="privacy"></p>
+        <p>
+          <span data-t="source"></span>
+          <a href="https://kk.wikipedia.org/?curid=620443">Хорсберг (арал)</a>, CC BY-SA.
+          <span data-t="dictionary"></span>
+          <a href="https://github.com/apertium/apertium-kaz">Apertium-kaz</a>, GPL-3.0.
+          <a href="https://github.com/darkhanakh/pg-kazsearch">GitHub</a>
+        </p>
+      </footer>
+    </main>
+  </body>
+</html>

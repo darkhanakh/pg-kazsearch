@@ -4,8 +4,13 @@ Releases before 2.4.0 are described on [GitHub Releases](https://github.com/dark
 
 ## Unreleased
 
+### Added
+
+- `playground/`, the stemmer as a web page that runs without a server.
+
 ### Changed
 
+- Indexing is about twice as fast, and every stem stays the same, so there is nothing to reindex. On 200,000 Wikipedia passages `kazakh_search_index` takes 9.9 s instead of 21.0 s. Each connection remembers recent words in a table of at most 1 MB.
 - A connection needs less memory for the dictionary: 0.7 MB instead of 1.9 MB, and with `keyboard = restore`, which `kazakh_search` uses, 1.0 MB instead of 10 MB. Its first search takes 5 ms instead of 23 ms. Every stem stays the same.
 
 ## 2.6.0

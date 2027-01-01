@@ -14,7 +14,8 @@
 
 use std::borrow::Cow;
 
-use crate::lexicon::{hash, LexStem, Lexicon, Table};
+use crate::hash::hash;
+use crate::lexicon::{LexStem, Lexicon, Table};
 use crate::text::{count_strong_syllables, is_glide, is_vocalic, strong_vowel_class};
 use crate::{stem_cyrillic, StemConfig, MAX_STEM_BYTES};
 
@@ -203,7 +204,7 @@ impl FoldIndex {
                 let mut buf = [0u8; MAX_STEM_BYTES];
                 let surface = kind.surface(lex.entry(position));
                 if let Some(folded) = surface.as_deref().and_then(|s| fold_into(s, &mut buf)) {
-                    values.push((hash(folded.0), position << 2 | kind as u32));
+                    values.push((hash(folded.0.as_bytes()), position << 2 | kind as u32));
                 }
             }
         }
@@ -220,7 +221,7 @@ fn lookup<'a>(lex: &'a Lexicon, key: Folded<'_>) -> Vec<Anchor<'a>> {
     let mut anchors: Vec<Anchor<'a>> = lex
         .fold_index()
         .table
-        .find(hash(key.0))
+        .find(hash(key.0.as_bytes()))
         .filter_map(|value| {
             let entry = lex.entry(value >> 2);
             let kind = SurfaceKind::ALL[(value & 3) as usize];

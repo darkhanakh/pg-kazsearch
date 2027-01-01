@@ -1,0 +1,22 @@
+[package]
+name = "kazsearch-playground"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "The Kazakh stemmer as a WebAssembly module for the playground page"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+kazsearch-core = { path = "../core" }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+# Not a member of the main workspace, whose Docker images copy every member.
+[workspace]

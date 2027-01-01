@@ -9,6 +9,7 @@ use std::io;
 use std::path::Path;
 use std::sync::OnceLock;
 
+use crate::hash::hash;
 use crate::kbfold::FoldIndex;
 use crate::MAX_STEM_BYTES;
 
@@ -37,11 +38,15 @@ impl Table {
         hash as u8 | 0x80
     }
 
+    fn start(&self, hash: u64) -> usize {
+        (hash >> 32) as usize & self.tags.len().wrapping_sub(1)
+    }
+
     /// Slots to visit for `hash`. Ends at an empty one, which a table that is
     /// never full always has.
     fn probe(&self, hash: u64) -> impl Iterator<Item = usize> + '_ {
         let mask = self.tags.len().wrapping_sub(1);
-        let start = (hash >> 32) as usize;
+        let start = self.start(hash);
         (0..self.tags.len()).map(move |i| (start + i) & mask).take_while(|&slot| self.tags[slot] != 0)
     }
 
@@ -52,28 +57,19 @@ impl Table {
 
     pub(crate) fn insert(&mut self, hash: u64, value: u32) {
         debug_assert!(!self.is_full());
-        let slot = (hash >> 32) as usize + self.probe(hash).count();
-        let slot = slot & (self.tags.len() - 1);
+        let slot = (self.start(hash) + self.probe(hash).count()) & (self.tags.len() - 1);
         self.tags[slot] = Self::tag(hash);
         self.values[slot] = value;
         self.used += 1;
     }
 }
 
-pub(crate) fn hash(text: &str) -> u64 {
-    let mut h = text.len() as u64;
-    for chunk in text.as_bytes().chunks(8) {
-        let mut bytes = [0; 8];
-        bytes[..chunk.len()].copy_from_slice(chunk);
-        h = (h.rotate_left(5) ^ u64::from_le_bytes(bytes)).wrapping_mul(0x517c_c1b7_2722_0a95);
-    }
-    h ^ (h >> 29)
-}
-
 /// A table value is the position of a word in [`Lexicon::text`] and two flags.
 const ENTRY: u32 = 1;
 const VERB: u32 = 2;
 const FLAG_BITS: u32 = 2;
+/// The flags leave 30 bits for a position.
+const MAX_TEXT_BYTES: usize = 1 << (u32::BITS - FLAG_BITS);
 
 #[derive(Clone, Debug, Default)]
 pub struct Lexicon {
@@ -136,8 +132,12 @@ impl Lexicon {
     }
 
     /// Build from the contents of a dictionary file and of its verbs file. Fails
-    /// when a word has `MAX_STEM_BYTES` or more.
+    /// when a word has `MAX_STEM_BYTES` or more, or when the files are too large.
     pub fn from_text(entries: &str, verbs: &str) -> Result<Self, String> {
+        // A word takes one byte for its length here and at least one for the line end there.
+        if entries.len() + verbs.len() >= MAX_TEXT_BYTES {
+            return Err("lexicon too large: the limit is 1 GiB".to_string());
+        }
         let mut lexicon = Self {
             text: String::with_capacity(entries.len()),
             words: Table::with_capacity(entries.bytes().filter(|&b| b == b'\n').count() + 1),
@@ -162,7 +162,7 @@ impl Lexicon {
     /// The flags of `word`, 0 when it is unknown.
     fn flags(&self, word: &str) -> u32 {
         self.words
-            .find(hash(word))
+            .find(hash(word.as_bytes()))
             .find(|value| self.word_at((value >> FLAG_BITS) as usize) == word)
             .map_or(0, |value| value & (ENTRY | VERB))
     }
@@ -178,7 +178,7 @@ impl Lexicon {
         } else {
             self.verbs += 1;
         }
-        let h = hash(word);
+        let h = hash(word.as_bytes());
         if old != 0 {
             let known = self.words.probe(h).find(|&slot| {
                 self.words.tags[slot] == Table::tag(h)
@@ -190,12 +190,13 @@ impl Lexicon {
             return;
         }
         if self.words.is_full() {
-            let mut larger = Table::with_capacity((self.words.used + 1) * 2);
+            let mut larger = Table::with_capacity(self.words.used + 1);
             for (_, value) in self.words.tags.iter().zip(&self.words.values).filter(|(tag, _)| **tag != 0) {
-                larger.insert(hash(self.word_at((value >> FLAG_BITS) as usize)), *value);
+                larger.insert(hash(self.word_at((value >> FLAG_BITS) as usize).as_bytes()), *value);
             }
             self.words = larger;
         }
+        assert!(self.text.len() < MAX_TEXT_BYTES, "a lexicon holds at most 1 GiB of words");
         let position = self.text.len() as u32;
         // Shorter than MAX_STEM_BYTES, so the length is one ASCII byte.
         self.text.push(word.len() as u8 as char);
@@ -256,5 +257,40 @@ impl Lexicon {
 
     pub fn is_empty(&self) -> bool {
         self.entries == 0
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn longest_probe(table: &Table, hashes: impl Iterator<Item = u64>) -> usize {
+        hashes.map(|h| table.probe(h).count()).max().unwrap_or(0)
+    }
+
+    /// Words of 8 bytes with one beginning once piled up in 8 slots.
+    #[test]
+    fn words_that_differ_in_the_last_letters_spread_out() {
+        for prefix in ["", "пр", "prefix", "prefixprefixpr"] {
+            let words: Vec<String> = (0x24..0x7f_u8)
+                .flat_map(|a| (0x24..0x7f_u8).map(move |b| format!("{prefix}{}{}", a as char, b as char)))
+                .collect();
+            let lexicon = Lexicon::from_text(&words.join("\n"), "").unwrap();
+            assert_eq!(lexicon.len(), words.len());
+            let longest = longest_probe(&lexicon.words, words.iter().map(|w| hash(w.as_bytes())));
+            assert!(longest < 100, "{prefix}: {longest} slots");
+        }
+    }
+
+    #[test]
+    fn a_table_doubles_when_it_grows() {
+        let mut lexicon = Lexicon::new();
+        let mut slots = 0;
+        for i in 0..5000 {
+            lexicon.insert(format!("сөз{i}"));
+            let now = lexicon.words.tags.len();
+            assert!(now == slots || now == slots * 2 || slots == 0, "{slots} to {now}");
+            slots = now;
+        }
     }
 }

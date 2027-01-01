@@ -2,10 +2,18 @@ use pgrx::prelude::*;
 use std::ffi::CStr;
 use std::os::raw::c_char;
 
+use kazsearch_core::cache::StemCache;
 use kazsearch_core::lexicon::Lexicon;
 use kazsearch_core::{KeyboardMode, PenaltyWeights, ScriptMode, StemConfig};
 
 pgrx::pg_module_magic!();
+
+/// What PostgreSQL keeps for one dictionary in one connection. Changing the
+/// dictionary options creates a new state, so the cache never outlives `cfg`.
+struct DictState {
+    cfg: StemConfig,
+    cache: StemCache,
+}
 
 fn is_weight_param(name: &str) -> bool {
     matches!(
@@ -162,7 +170,7 @@ fn pg_kazsearch_init(dict_options: pgrx::Internal) -> pgrx::Internal {
         pgrx::warning!("pg_kazsearch: keyboard = restore needs a lexicon; stemming exactly");
     }
 
-    pgrx::Internal::new(cfg)
+    pgrx::Internal::new(DictState { cfg, cache: StemCache::new() })
 }
 
 #[pg_extern(sql = "
@@ -172,14 +180,14 @@ AS 'MODULE_PATHNAME', 'pg_kazsearch_lexize_wrapper'
 LANGUAGE C STRICT;
 ")]
 fn pg_kazsearch_lexize(
-    dict_state: pgrx::Internal,
+    mut dict_state: pgrx::Internal,
     input: pgrx::Internal,
     len: pgrx::Internal,
     _dst: pgrx::Internal,
 ) -> pgrx::Internal {
     unsafe {
-        let cfg: &StemConfig = match dict_state.get::<StemConfig>() {
-            Some(c) => c,
+        let state: &mut DictState = match dict_state.get_mut::<DictState>() {
+            Some(s) => s,
             None => return pgrx::Internal::default(),
         };
 
@@ -206,7 +214,7 @@ fn pg_kazsearch_lexize(
             Err(_) => return pgrx::Internal::default(),
         };
 
-        let result = kazsearch_core::stem(input_str, cfg);
+        let result = state.cache.stem(input_str, &state.cfg);
 
         let res = pg_sys::palloc0(std::mem::size_of::<pg_sys::TSLexeme>() * 2)
             as *mut pg_sys::TSLexeme;

@@ -222,6 +222,12 @@ demo-load:
 demo-score:
     uv run --no-project --with "psycopg[binary]" --with numpy python demo/score.py --out eval/results/demo.json
 
+# Build the browser playground, test it, and serve it on http://localhost:8000
+playground: cli
+    ./playground/build.sh
+    node playground/test.mjs
+    python3 -m http.server 8000 --bind 127.0.0.1 --directory playground/dist
+
 # Serve the demo page on http://localhost:3000
 demo:
     cd demo/web && pnpm install && pnpm build && pnpm start
