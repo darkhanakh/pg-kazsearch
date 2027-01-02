@@ -6,7 +6,7 @@ Releases before 2.4.0 are described on [GitHub Releases](https://github.com/dark
 
 ### Changed
 
-- The stemmer takes about 24% less time per word and gives the same stems. In PostgreSQL `to_tsvector` takes 11% less. The stemmer now compares only the suffixes that end in the last letter of a word.
+- The stemmer takes about 46% less time per word and gives the same stems. In PostgreSQL `to_tsvector` takes 24% less and `kazakh_search_index` 16% less. The stemmer now compares only the suffixes that end in the last letter of a word (#41), and it no longer judges a candidate twice or repeats a pass that changed nothing.
 - In the Rust library, `LayerDef` is built with `LayerDef::new`.
 
 ## 2.7.0

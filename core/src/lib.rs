@@ -319,6 +319,11 @@ pub(crate) fn stem_cyrillic(txt: &str, cfg: &StemConfig) -> StemOutcome {
         None => first.stem.clone(),
     };
 
+    // Nothing was stripped, so the next pass would repeat the first one.
+    if cur == txt {
+        return StemOutcome { stem: cur, best: first.best };
+    }
+
     let mut seen: Vec<String> = Vec::with_capacity(4);
     for _ in 0..4 {
         if cur.is_empty() {
