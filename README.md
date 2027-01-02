@@ -143,11 +143,11 @@ flowchart TD
 
 The engine (`core/src/explore.rs`) runs a breadth-first search over ordered suffix layers, once with the noun layers and once with the verb layers. Each step strips one suffix from the right and checks two things before it may continue. The suffix must agree in vowel harmony with the last non-glide vowel of the base (у, и, and ю are transparent, so `туризм` accepts either class). The base must satisfy the layer guard, which encodes a morphotactic constraint such as "past `-ты/-ті` attaches only after a voiceless consonant" or "no possessive after a patronymic in `-ұлы/-қызы`". Greedy longest-match stripping fails on Kazakh because a wrong early cut hides the right parse, so the search keeps every surviving path and scores the candidates at the end.
 
-`candidate_penalty` scores a candidate by stem length in syllables, the number of weak and single-letter suffixes, derivational depth, and whether the stem is a lexicon entry. The weights were tuned with CMA-ES against the news corpus. With a lexicon loaded, a candidate whose stem is a dictionary entry is chosen over one that only scores well, and a safety valve keeps a word that is itself a dictionary entry whole when the only parses lose a syllable.
+`candidate_penalty` scores a candidate by the length of its stem, how much it cut, the kind and number of the suffixes, and two stem endings that are usually wrong. The weights were set by hand. With a lexicon loaded, a candidate whose stem is a dictionary entry is chosen over one that only scores well, and a safety valve keeps a word that is itself a dictionary entry whole when the only parses lose a syllable.
 
 Stem repair reverses the sound changes that attaching a suffix caused. `кітабы` strips to `кітаб`, which `apply_mutation` turns back into `кітап`. `орны` strips to `орн`, and elision restore gives `орын`. When the search cut one vowel too early (`жылына` to `жыл`), `restore_lexicon_vowel` hands the vowel back if the longer form is in the lexicon.
 
-The last stage makes the stemmer idempotent. A single pass is not. One pass takes `таратқандар` to the participle `таратқан` and `таратқан` to `тарат`, so the plural and the bare participle never met in the index. With a lexicon loaded, `stem_cyrillic` therefore reruns the selected candidate, together with `reduce_to_lexicon_root` (which folds `-у` verbal nouns, `-ған/-ген/-қан/-кен` participles, `-п` converbs, and `-да/-де` denominal verbs onto their dictionary root), up to four more times, stopping as soon as a pass changes nothing. Without a lexicon there is one pass. `stem(stem(w)) == stem(w)` then holds across the 45,708 corpus tokens in `core/tests/bench_tokens.txt`, and `test_stem_idempotent_over_bench_tokens` in `core/tests/stem_tests.rs` enforces it.
+The last stage makes the stemmer idempotent. A single pass is not. One pass takes `таратқандар` to the participle `таратқан` and `таратқан` to `тарат`, so the plural and the bare participle never met in the index. With a lexicon loaded, `stem_cyrillic` therefore reruns the selected candidate, unless the first pass left the word whole, together with `reduce_to_lexicon_root` (which folds `-у` verbal nouns, `-ған/-ген/-қан/-кен` participles, `-п` converbs, and `-да/-де` denominal verbs onto their dictionary root), up to four more times, stopping as soon as a pass changes nothing. Without a lexicon there is one pass. `stem(stem(w)) == stem(w)` then holds across the 45,708 corpus tokens in `core/tests/bench_tokens.txt`, and `test_stem_idempotent_over_bench_tokens` in `core/tests/stem_tests.rs` enforces it.
 
 ### What the lexicon is for
 
@@ -669,10 +669,10 @@ The CLI flag is `--cyrillic-only` and the Elasticsearch setting is `script_mode`
 The scoring weights are dictionary options and change without a restart:
 
 ```sql
-ALTER TEXT SEARCH DICTIONARY pg_kazsearch_dict (w_deriv = 3.5, w_short_char = 100.0);
+ALTER TEXT SEARCH DICTIONARY pg_kazsearch_dict (w_deriv = 3.5, w_removed = 0.4);
 ```
 
-`just optimize` runs the CMA-ES search that produced the defaults, and `just apply-weights` pushes its result to the running database. One weight rarely moves alone, so remeasure with `just eval-search` after a change.
+The defaults were set by hand. `just optimize` starts from them and searches for better values with CMA-ES, and `just apply-weights` pushes its result to the running database. No release uses a result of that search. Reindex after you change a weight, because some stems change, and remeasure with `just eval-search`. `w_short_char` and `w_no_syll` have no effect, because the engine rejects stems of one letter or without a vowel before it scores them.
 
 ## Command line
 
@@ -732,7 +732,7 @@ To reproduce the benchmarks, link or scrape the corpus into `data/corpus/article
 
 Stemmer logic lives in `core/src/`, extension glue in `pg_ext/src/lib.rs`, and the plugin bridge in `elastic/`. Before opening a pull request, run `cargo test -p kazsearch-core` and `just up && just reload && just test-ext`. Three things to know before touching `core/src/explore.rs`:
 
-- The penalty weights were fitted together with CMA-ES, so changing one moves cases that look unrelated. Remeasure.
+- The penalty weights were set by hand and work together, so changing one moves cases that look unrelated. Remeasure.
 - Each layer guard encodes a morphotactic constraint, and removing one brings back a class of wrong stems.
 - Vowel harmony is a hard filter on every suffix, with the glides у, и, and ю transparent.
 
