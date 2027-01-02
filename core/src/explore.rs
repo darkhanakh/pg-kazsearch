@@ -45,6 +45,10 @@ struct ExploreState {
     len: i32,
     state_idx: i32,
     c: Candidate,
+    /// Whether `c` stands on a dictionary word that only some suffixes may leave.
+    /// `None` until `c` is judged. A state that skips a layer keeps the candidate
+    /// and the answer.
+    at_root: Option<bool>,
 }
 
 #[derive(Clone, Debug)]
@@ -624,6 +628,7 @@ pub fn explore_track_best(
             penalty_flags: penalty_flags_at(word, len),
             ..Default::default()
         },
+        at_root: None,
     });
 
     while let Some(st) = queue.pop_front() {
@@ -642,18 +647,19 @@ pub fn explore_track_best(
             };
         }
 
-        let cur_pen = candidate_penalty(
-            &st.c, word, original_chars, verb_track,
-            prefix, &cfg.weights,
-        );
+        // A candidate cannot beat itself, so it is judged once.
+        if st.at_root.is_none() {
+            let cur_pen = candidate_penalty(
+                &st.c, word, original_chars, verb_track,
+                prefix, &cfg.weights,
+            );
 
-        if candidate_beats(&st.c, &best_scored, cur_pen, best_pen, prefix) {
-            best_scored = st.c;
-            best_pen = cur_pen;
-        }
+            if candidate_beats(&st.c, &best_scored, cur_pen, best_pen, prefix) {
+                best_scored = st.c;
+                best_pen = cur_pen;
+            }
 
-        if st.c.steps > 0 {
-            if let Some(ref lex) = cfg.lexicon {
+            if let Some(lex) = cfg.lexicon.as_ref().filter(|_| st.c.steps > 0) {
                 if candidate_hits_lexicon(&st.c, word, lex) {
                     let dominated = best_lexhit
                         .as_ref()
@@ -669,10 +675,11 @@ pub fn explore_track_best(
         if st.state_idx >= nlayer || st.c.steps >= max_steps {
             continue;
         }
-        let root_lex = cfg
-            .lexicon
-            .as_ref()
-            .filter(|lex| st.c.steps > 0 && is_root_boundary(&word[..st.len as usize], lex));
+        let lex = cfg.lexicon.as_ref();
+        let at_root = st.at_root.unwrap_or_else(|| {
+            st.c.steps > 0 && lex.is_some_and(|lex| is_root_boundary(&word[..st.len as usize], lex))
+        });
+        let root_lex = lex.filter(|_| at_root);
 
         // Option 1: skip current layer
         {
@@ -683,6 +690,7 @@ pub fn explore_track_best(
                     len: st.len,
                     state_idx: next_idx,
                     c: st.c,
+                    at_root: Some(at_root),
                 });
             }
         }
@@ -741,6 +749,7 @@ pub fn explore_track_best(
                     len: base_len as i32,
                     state_idx: new_state_idx,
                     c: new_c,
+                    at_root: None,
                 });
             }
         }
