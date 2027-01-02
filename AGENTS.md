@@ -55,7 +55,7 @@ All via `just`.
 
 - Kazakh is agglutinative — words stack 5-6 suffixes. Greedy stripping fails; BFS is necessary.
 - Vowel harmony (back/front) is mandatory for suffix validation. Glides (у, и, ю) are transparent.
-- Penalty constants in `candidate_penalty` (`core/src/explore.rs`) are empirically tuned via CMA-ES against a real corpus. Changing one can break others.
+- Penalty constants in `candidate_penalty` (`core/src/explore.rs`) were set by hand, before the CMA-ES optimizer existed. Changing one can break others, so remeasure.
 - Stem repair reverses morphophonological changes: consonant mutation (б→п, ғ→қ, г→к), vowel elision, and lexicon-based vowel restore.
 - The lexicon safety valve prevents overstemming: if the input word is already in the dictionary and the candidate looks suspicious, return input unchanged.
 - Layer guards in `core/src/explore.rs` encode real morphotactic constraints — they are not optional and each one prevents a class of mis-stems.
