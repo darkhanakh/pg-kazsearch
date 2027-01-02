@@ -270,19 +270,24 @@ The judgments are sparse. Between 4.6% and 6.0% of the passages in any system's 
 
 The per-question disagreements have a visible mechanism. The JSON keeps the six questions each way where the two stemmers disagree most. Among the questions where Snowball scores higher, the lexicon engine kept a query word whole because the word is itself a dictionary entry (`қуатты`, where the passage has `қуаты`) or cut too deep (`Көккесене` to `көк`, `деген` to `де`). Among the questions where the engine scores higher, Snowball left a word unstemmed (`ілімнің`) or cut it to the wrong stem (`қайғының` to `қайық`).
 
-### Against the earlier Kazakh stemmers
+### Against other Kazakh stemmers
 
-pg_kazsearch is not the first Kazakh stemmer. `just eval-prior` (`eval/compare_prior_stemmers.py`) runs three earlier open-source options on the same questions, with the same tokenizer, stopwords, and BM25 parameters as above, and writes `eval/results/prior_stemmers.json`:
+pg_kazsearch is not the first Kazakh stemmer. `just eval-prior` (`eval/compare_prior_stemmers.py`) runs three earlier open-source options and one from 2026 on the same questions, with the same tokenizer, stopwords, and BM25 parameters as above, and writes `eval/results/prior_stemmers.json`:
 
 | BM25 on the KazQAD test split (n=1,929) | nDCG@10 | Recall@10 | pg_kazsearch is ahead by (nDCG@10) |
 | --- | --- | --- | --- |
 | no stemming | 0.219 | 0.317 | |
-| [hunspell-kk](https://github.com/taem/hunspell-kk) in PostgreSQL | 0.242 | 0.358 | +0.046 [+0.035, +0.057] |
-| [stemmer-kaz](https://github.com/iborodikhin/stemmer-kaz) (PHP, 2015) | 0.260 | 0.384 | +0.027 [+0.017, +0.038] |
-| [Kazakh-Stemmer-Elasticsearch-Plugin](https://github.com/gm-soft/Kazakh-Stemmer-Elasticsearch-Plugin) (2018) | 0.273 | 0.397 | +0.015 [+0.005, +0.024] |
-| pg_kazsearch | 0.288 | 0.420 | |
+| [hunspell-kk](https://github.com/taem/hunspell-kk) in PostgreSQL | 0.242 | 0.358 | +0.049 [+0.038, +0.060] |
+| [stemmer-kaz](https://github.com/iborodikhin/stemmer-kaz) (PHP, 2015) | 0.260 | 0.384 | +0.030 [+0.019, +0.041] |
+| [kazakh-stop-eval](https://github.com/iskander-akhmetov/kazakh-stop-eval) (Python, 2026) | 0.272 | 0.402 | +0.018 [+0.008, +0.029] |
+| [Kazakh-Stemmer-Elasticsearch-Plugin](https://github.com/gm-soft/Kazakh-Stemmer-Elasticsearch-Plugin) (2018) | 0.273 | 0.397 | +0.017 [+0.008, +0.027] |
+| pg_kazsearch | 0.291 | 0.425 | |
+
+pg_kazsearch reads 0.291 here and 0.288 in the other KazQAD tables because this one is measured with 2.6.0 and those were measured before its stemmer fix.
 
 The PHP and Elasticsearch stemmers remove endings from a fixed list and do not check vowel harmony. The script applies their lists with a Python port that passes the test cases of both projects. Both lists spell some endings with Latin `i` and `c`, and the script corrects those letters so that the endings can match.
+
+The stemmer in kazakh-stop-eval comes from a paper on classifying Kazakh library books. Its author describes it as a baseline for experiments and not a full morphological analyser. It removes endings from a fixed list, longest first, and the script runs the published file unchanged.
 
 Hunspell runs inside a temporary PostgreSQL with the `ispell` template, the setup [suggested on the PostgreSQL mailing list in 2015](https://www.postgresql.org/message-id/5628BCF7.7010009%40postgrespro.ru). It knows 8.6% of the distinct words in this collection and leaves the rest whole. For some words PostgreSQL returns several lexemes (`адам` gives `ада` and `адам`). The table keeps the shortest one. Indexing all of them scores 0.206.
 
